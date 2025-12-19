@@ -11,6 +11,16 @@ final class AuthenticationManager: ObservableObject {
     @Published var displayName: String? = nil
     @Published var userEmail: String? = nil
     @Published var isSigningOut = false   // NEW
+    @Published var shouldPresentLogin = false // Trigger UI to show login when forced sign-out
+
+    /// Centralized handler to react to expired/invalid tokens and force logout
+    func handleAuthenticationFailure(reason: String? = nil) async {
+        print("🔐 Auth failure detected, forcing sign-out. Reason: \(reason ?? "unknown")")
+        await signOut()
+        await MainActor.run {
+            self.shouldPresentLogin = true
+        }
+    }
 
     // Reference to calendar sync manager for user isolation
     private var calendarSyncManager: CalendarSyncManager?
@@ -63,6 +73,7 @@ final class AuthenticationManager: ObservableObject {
                     self.isAuthenticated = false
                     self.currentUser = nil
                     self.displayName = nil
+                    self.shouldPresentLogin = true
                 }
             }
         } catch {
@@ -72,6 +83,8 @@ final class AuthenticationManager: ObservableObject {
                 self.errorMessage = error.localizedDescription
                 self.hasError = true
             }
+            // Force sign-out and present login if session-related error occurs
+            await self.handleAuthenticationFailure(reason: error.localizedDescription)
         }
     }
 
@@ -110,6 +123,7 @@ final class AuthenticationManager: ObservableObject {
             await MainActor.run {
                 self.isAuthenticated = false
             }
+            await self.handleAuthenticationFailure(reason: error.localizedDescription)
         }
     }
 
@@ -174,7 +188,10 @@ final class AuthenticationManager: ObservableObject {
                 self.isAuthenticated = false // fall back to logged-out UI
             }
         }
-        await MainActor.run { isSigningOut = false }
+        await MainActor.run {
+            isSigningOut = false
+            shouldPresentLogin = true
+        }
     }
 }
 
