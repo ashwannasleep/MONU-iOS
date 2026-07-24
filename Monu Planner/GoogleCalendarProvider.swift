@@ -355,12 +355,15 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         }
     }
 
-    /// yyyy-MM-dd in UTC for all-day values (Google uses exclusive end for all-day)
-    private let ymdUTC: DateFormatter = {
+    /// yyyy-MM-dd for all-day values (Google uses exclusive end for all-day).
+    /// Parsed in the LOCAL timezone: "2026-07-29" means July 29 wherever the
+    /// user is — parsing it as UTC shifted all-day events a day early for
+    /// anyone west of Greenwich.
+    private let ymdLocal: DateFormatter = {
         let df = DateFormatter()
         df.calendar = Calendar(identifier: .gregorian)
         df.locale = Locale(identifier: "en_US_POSIX")
-        df.timeZone = TimeZone(secondsFromGMT: 0)
+        df.timeZone = .current
         df.dateFormat = "yyyy-MM-dd"
         return df
     }()
@@ -411,7 +414,7 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         if let dt = d.dateTime, let parsed = RFC3339.parse(dt) {
             return (parsed, false)
         }
-        if let day = d.date, let parsed = ymdUTC.date(from: day) {
+        if let day = d.date, let parsed = ymdLocal.date(from: day) {
             return (parsed, true)
         }
         return nil
@@ -419,8 +422,8 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
 
     private func makeEventBody(from ev: CalendarEvent) throws -> [String: Any] {
         if ev.isAllDay {
-            let startDay = ymdUTC.string(from: ev.start)
-            let endDay   = ymdUTC.string(from: ev.end) // exclusive end (next day) expected
+            let startDay = ymdLocal.string(from: ev.start)
+            let endDay   = ymdLocal.string(from: ev.end) // exclusive end (next day) expected
             return [
                 "summary": ev.title,
                 "start": ["date": startDay],

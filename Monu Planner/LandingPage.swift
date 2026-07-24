@@ -8,8 +8,9 @@ import UIKit
 
 struct LandingPageView: View {
     @EnvironmentObject var authManager: AuthenticationManager
-    @EnvironmentObject var navigationManager: NavigationContainer.NavigationManager
     @EnvironmentObject var themeManager: ThemeManager
+    /// Called when the user taps "Start Planning" — enters the main app.
+    var onStart: () -> Void = {}
 
     @State private var showQuote = false
     @State private var quote = ""
@@ -166,10 +167,7 @@ struct LandingPageView: View {
                 borderColor: buttonBorderColor,
                 textColor: textColor
             ) {
-                print("🎯 Start Planning button tapped!")
-                print("Current navigation path: \(navigationManager.navigationPath)")
-                navigationManager.navigate(to: .choose)
-                print("Navigation path after navigate: \(navigationManager.navigationPath)")
+                onStart()
             }
             .opacity(showQuoteAndButton ? 1 : 0)
             .offset(y: showQuoteAndButton ? 0 : 20)

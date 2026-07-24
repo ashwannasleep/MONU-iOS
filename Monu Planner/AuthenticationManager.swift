@@ -1,6 +1,5 @@
 import Foundation
 import Amplify
-import GoogleSignIn
 
 final class AuthenticationManager: ObservableObject {
     // MARK: - Published state
@@ -20,14 +19,6 @@ final class AuthenticationManager: ObservableObject {
         await MainActor.run {
             self.shouldPresentLogin = true
         }
-    }
-
-    // Reference to calendar sync manager for user isolation
-    private var calendarSyncManager: CalendarSyncManager?
-
-    // MARK: - Setup
-    func setCalendarSyncManager(_ manager: CalendarSyncManager) async {
-        calendarSyncManager = manager
     }
 
     // MARK: - Session / status
@@ -58,17 +49,7 @@ final class AuthenticationManager: ObservableObject {
                     self.displayName = storedName
                 }
 
-                // Set current app user for Google Calendar isolation
-                if let email = UserDefaults.standard.string(forKey: "user_email") {
-                    await self.calendarSyncManager?.setCurrentAppUser(email)
-                }
             } else {
-                // No valid session — ensure Google is signed out too
-                if GIDSignIn.sharedInstance.currentUser != nil {
-                    print("🔄 No Amplify session but Google user exists, signing out from Google…")
-                    GIDSignIn.sharedInstance.signOut()
-                }
-
                 await MainActor.run {
                     self.isAuthenticated = false
                     self.currentUser = nil
@@ -77,14 +58,15 @@ final class AuthenticationManager: ObservableObject {
                 }
             }
         } catch {
-            print("Auth check failed:", error)
+            // A thrown error here is usually transient (offline launch, slow
+            // network) — keep the stored session instead of forcing a
+            // sign-out. Cognito reports a truly expired session via
+            // isSignedIn == false, which the branch above already handles.
+            print("Auth check failed (leaving session untouched):", error)
             await MainActor.run {
-                self.isAuthenticated = false
                 self.errorMessage = error.localizedDescription
                 self.hasError = true
             }
-            // Force sign-out and present login if session-related error occurs
-            await self.handleAuthenticationFailure(reason: error.localizedDescription)
         }
     }
 
@@ -109,9 +91,6 @@ final class AuthenticationManager: ObservableObject {
                     print("✅ Session restored successfully")
                 }
 
-                if let email = UserDefaults.standard.string(forKey: "user_email") {
-                    await self.calendarSyncManager?.setCurrentAppUser(email)
-                }
             } else {
                 await MainActor.run {
                     self.isAuthenticated = false
@@ -119,11 +98,9 @@ final class AuthenticationManager: ObservableObject {
                 }
             }
         } catch {
-            print("❌ Session restoration failed: \(error)")
-            await MainActor.run {
-                self.isAuthenticated = false
-            }
-            await self.handleAuthenticationFailure(reason: error.localizedDescription)
+            // Same as checkAuthenticationStatus: don't destroy a keychain
+            // session over a transient error.
+            print("❌ Session restoration failed (leaving session untouched): \(error)")
         }
     }
 
@@ -153,23 +130,16 @@ final class AuthenticationManager: ObservableObject {
 
     // MARK: - Sign out (complete)
     /// Fully signs out: Google -> Cognito (server + local tokens) -> clear app state
-    func signOut(navigationManager: NavigationContainer.NavigationManager? = nil) async {
+    func signOut() async {
         await MainActor.run { isSigningOut = true }
         do {
-            // 1) Google sign-out (safe if not signed in)
-            GIDSignIn.sharedInstance.signOut()
-            print("🚪 Signed out from Google")
-
-            // 2) Cognito sign-out with revoke + invalidate
+            // Cognito sign-out with revoke + invalidate
             try await Amplify.Auth.signOut(
                 options: .init(globalSignOut: true)
             )
             print("🚪 Amplify global sign-out + invalidate tokens succeeded")
 
-            // 3) Clear calendar isolation
-            await self.calendarSyncManager?.setCurrentAppUser(nil)
-
-            // 4) Verify SDK state and clear local data
+            // Verify SDK state and clear local data
             let session = try await Amplify.Auth.fetchAuthSession()
             await MainActor.run {
                 self.isAuthenticated = session.isSignedIn

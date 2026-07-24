@@ -34,6 +34,7 @@
 		DA398AB223AD339BD13D33AA /* GoogleAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A81FF03E31868E7D672001 /* GoogleAuth.swift */; };
 		DCB49C40EFE884279A5656A3 /* FocusTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1734C4C7E49225E4875D0B /* FocusTask.swift */; };
 		EA1E0A877E15B8DE1FBA3FB0 /* FocusTask+Schema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2592EC73904A029EC7A97A00 /* FocusTask+Schema.swift */; };
+		AAFACE0B2E000000000000AB /* MonuWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AAFACE022E000000000000A2 /* MonuWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,6 +51,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = AA298B362E05F65900311F1F;
 			remoteInfo = "Monu Planner";
+		};
+		AAFACE0C2E000000000000AC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA298B2F2E05F65900311F1F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AAFACE032E000000000000A3;
+			remoteInfo = MonuWidgetExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -73,6 +81,7 @@
 		92A81FF03E31868E7D672001 /* GoogleAuth.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; name = GoogleAuth.swift; path = amplify/generated/models/GoogleAuth.swift; sourceTree = "<group>"; };
 		93D2C6623F34B509369CCDAB /* DailyTask.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; name = DailyTask.swift; path = amplify/generated/models/DailyTask.swift; sourceTree = "<group>"; };
 		AA298B372E05F65900311F1F /* Monu Planner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Monu Planner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAFACE022E000000000000A2 /* MonuWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MonuWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA298B452E05F65900311F1F /* Monu PlannerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Monu PlannerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA298B4F2E05F65900311F1F /* Monu PlannerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Monu PlannerUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B33624F5D5E013F603764BFB /* YearlyGoal.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; name = YearlyGoal.swift; path = amplify/generated/models/YearlyGoal.swift; sourceTree = "<group>"; };
@@ -88,7 +97,25 @@
 			path = "Monu Planner";
 			sourceTree = "<group>";
 		};
+		AAFACE012E000000000000A1 /* MonuWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AAFACE0E2E000000000000AE /* Exceptions for "MonuWidget" folder in "MonuWidgetExtension" target */,
+			);
+			path = MonuWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AAFACE0E2E000000000000AE /* Exceptions for "MonuWidget" folder in "MonuWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AAFACE032E000000000000A3 /* MonuWidgetExtension */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		AA298B342E05F65900311F1F /* Frameworks */ = {
@@ -116,7 +143,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AAFACE052E000000000000A5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AAFACE0A2E000000000000AA /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AAFACE0B2E000000000000AB /* MonuWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXGroup section */
 		06EB45353F2698D584D7DDB6 /* AmplifyModels */ = {
@@ -151,6 +199,7 @@
 			isa = PBXGroup;
 			children = (
 				AA298B392E05F65900311F1F /* Monu Planner */,
+				AAFACE012E000000000000A1 /* MonuWidget */,
 				AA298B382E05F65900311F1F /* Products */,
 				E4CBC952D93DAD69CF9369AF /* AmplifyConfig */,
 				06EB45353F2698D584D7DDB6 /* AmplifyModels */,
@@ -163,6 +212,7 @@
 				AA298B372E05F65900311F1F /* Monu Planner.app */,
 				AA298B452E05F65900311F1F /* Monu PlannerTests.xctest */,
 				AA298B4F2E05F65900311F1F /* Monu PlannerUITests.xctest */,
+				AAFACE022E000000000000A2 /* MonuWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -186,10 +236,12 @@
 				AA298B332E05F65900311F1F /* Sources */,
 				AA298B342E05F65900311F1F /* Frameworks */,
 				AA298B352E05F65900311F1F /* Resources */,
+				AAFACE0A2E000000000000AA /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AAFACE0D2E000000000000AD /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA298B392E05F65900311F1F /* Monu Planner */,
@@ -245,6 +297,28 @@
 			productReference = AA298B4F2E05F65900311F1F /* Monu PlannerUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		AAFACE032E000000000000A3 /* MonuWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAFACE092E000000000000A9 /* Build configuration list for PBXNativeTarget "MonuWidgetExtension" */;
+			buildPhases = (
+				AAFACE042E000000000000A4 /* Sources */,
+				AAFACE052E000000000000A5 /* Frameworks */,
+				AAFACE062E000000000000A6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AAFACE012E000000000000A1 /* MonuWidget */,
+			);
+			name = MonuWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = MonuWidgetExtension;
+			productReference = AAFACE022E000000000000A2 /* MonuWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -265,6 +339,9 @@
 					AA298B4E2E05F65900311F1F = {
 						CreatedOnToolsVersion = 16.4;
 						TestTargetID = AA298B362E05F65900311F1F;
+					};
+					AAFACE032E000000000000A3 = {
+						CreatedOnToolsVersion = 16.4;
 					};
 				};
 			};
@@ -290,6 +367,7 @@
 				AA298B362E05F65900311F1F /* Monu Planner */,
 				AA298B442E05F65900311F1F /* Monu PlannerTests */,
 				AA298B4E2E05F65900311F1F /* Monu PlannerUITests */,
+				AAFACE032E000000000000A3 /* MonuWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -312,6 +390,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA298B4D2E05F65900311F1F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAFACE062E000000000000A6 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -363,6 +448,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AAFACE042E000000000000A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -375,6 +467,11 @@
 			isa = PBXTargetDependency;
 			target = AA298B362E05F65900311F1F /* Monu Planner */;
 			targetProxy = AA298B502E05F65900311F1F /* PBXContainerItemProxy */;
+		};
+		AAFACE0D2E000000000000AD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AAFACE032E000000000000A3 /* MonuWidgetExtension */;
+			targetProxy = AAFACE0C2E000000000000AC /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -528,7 +625,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.5;
-				MARKETING_VERSION = 1.1.3;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.ashleychang.Monu-Planner";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -573,7 +670,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.5;
-				MARKETING_VERSION = 1.1.6;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.ashleychang.Monu-Planner";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -681,6 +778,65 @@
 			};
 			name = Release;
 		};
+		AAFACE072E000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MonuWidget/MonuWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7Z45F36LFG;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MonuWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = MONU;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ashleychang.Monu-Planner.MonuWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AAFACE082E000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MonuWidget/MonuWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7Z45F36LFG;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MonuWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = MONU;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ashleychang.Monu-Planner.MonuWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -716,6 +872,15 @@
 			buildConfigurations = (
 				AA298B602E05F65900311F1F /* Debug */,
 				AA298B612E05F65900311F1F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AAFACE092E000000000000A9 /* Build configuration list for PBXNativeTarget "MonuWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAFACE072E000000000000A7 /* Debug */,
+				AAFACE082E000000000000A8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
