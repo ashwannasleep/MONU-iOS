@@ -74,12 +74,15 @@ public protocol CalendarProvider: AnyObject {
 // API directly. IDs differ, so we collapse on normalized title + start.
 private struct EventKey: Hashable {
     let title: String
-    let startTime: TimeInterval
+    let startMinute: Int
     init(from event: CalendarEvent) {
         self.title = event.title
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        self.startTime = event.start.timeIntervalSince1970
+        // Round to the minute: the EventKit copy and the Google-API copy of
+        // the same event routinely differ by a few seconds, which defeated
+        // an exact-timestamp match.
+        self.startMinute = Int((event.start.timeIntervalSince1970 / 60).rounded())
     }
 }
 
