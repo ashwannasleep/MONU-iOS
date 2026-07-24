@@ -264,6 +264,18 @@ final class MONUStore: ObservableObject {
 
     func loadAll() async {
         isLoading = true
+
+        #if DEBUG
+        // Marketing/preview only: populate the UI with representative content
+        // so screenshots aren't empty. Gated behind a debug launch argument,
+        // so it can never appear for real users.
+        if ProcessInfo.processInfo.arguments.contains("-monuUIPreview") {
+            seedPreviewData()
+            isLoading = false
+            return
+        }
+        #endif
+
         name = UserDefaults.standard.string(forKey: "monu_name") ?? ""
         email = UserDefaults.standard.string(forKey: "user_email") ?? ""
 
@@ -286,6 +298,60 @@ final class MONUStore: ObservableObject {
             await refreshEvents()
         }
     }
+
+    #if DEBUG
+    /// Representative in-memory content for marketing screenshots. Writes
+    /// nothing to the network — it only fills the local model arrays.
+    private func seedPreviewData() {
+        name = "Maya"
+        appleLinked = true
+
+        let today = Temporal.Date(Date(), timeZone: .current)
+        func dayKeyLog(_ backDays: Int) -> String {
+            var log: [String: Bool] = [:]
+            for d in 0...backDays {
+                if let date = calendar.date(byAdding: .day, value: -d, to: Date()) {
+                    log[Self.dateKey(date)] = true
+                }
+            }
+            return Self.encodeLog(log)
+        }
+
+        apiHabits = [
+            Habit(name: "Morning walk", icon: "leaf", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(11)),
+            Habit(name: "Read 10 pages", icon: "book", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(5)),
+            Habit(name: "Meditate", icon: "sparkles", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(20)),
+        ]
+
+        apiTasks = [
+            DailyTask(date: today, text: "Finish the vision board", time: "10:00 AM", duration: "high", order: 1, done: true),
+            DailyTask(date: today, text: "Stretch for 10 minutes", time: "6:00 PM", duration: "low", order: 2, done: false),
+            DailyTask(date: today, text: "Plan next week", duration: "med", order: 3, done: false),
+        ]
+
+        apiGoals = [
+            FutureGoal(category: "{\"tf\":\"By October\",\"why\":\"To prove consistency beats intensity.\",\"icon\":\"mountain\"}", title: "Run a half marathon", done: false),
+            FutureGoal(category: "{\"tf\":\"This year\",\"why\":\"I have stories worth telling.\",\"icon\":\"note\"}", title: "Write my first book", done: false),
+        ]
+
+        apiBucket = [
+            BucketItem(text: "See the northern lights", category: "Adventure", link: "Iceland, winter", done: false),
+            BucketItem(text: "Learn to surf", category: "Growth", link: "Start this summer", done: false),
+        ]
+
+        visionStatement = "I live with intention — calm in body, clear in mind. I create work I'm proud of and stay close to the people I love."
+        rebuild()
+
+        // Drive the Today list directly so previews are deterministic
+        // regardless of the Temporal.Date timezone boundary.
+        tasks = [
+            MONUTask(id: "p1", title: "Finish the vision board", time: "10:00 AM", priority: .high, done: true, pomo: false),
+            MONUTask(id: "p2", title: "Stretch for 10 minutes", time: "6:00 PM", priority: .low, done: false, pomo: true),
+            MONUTask(id: "p3", title: "Plan next week", time: nil, priority: .med, done: false, pomo: true),
+        ]
+        streak = 21
+    }
+    #endif
 
     private func fetchList<M: Model>(_ type: M.Type) async -> [M] {
         do {

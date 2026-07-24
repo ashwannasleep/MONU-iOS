@@ -46,26 +46,30 @@ struct MONUMandalaView: View {
         }
     }
 
+    /// Fixed, roomy cell height so long titles stay readable instead of
+    /// being crushed into tiny squares.
+    private let cellHeight: CGFloat = 108
+
     private var centerCell: some View {
         Button(action: onCenterTap) {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Text(centerTitle)
-                    .font(theme.serif(14, weight: .semibold))
+                    .font(theme.serif(15, weight: .semibold))
                     .foregroundStyle(theme.accentInk)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.85)
 
                 if let centerSubtitle {
                     Text(centerSubtitle)
-                        .font(theme.sans(9.5, weight: .semibold))
-                        .foregroundStyle(theme.accentInk.opacity(0.7))
+                        .font(theme.sans(10, weight: .semibold))
+                        .foregroundStyle(theme.accentInk.opacity(0.75))
                         .lineLimit(1)
                 }
             }
             .padding(8)
             .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(height: cellHeight)
             .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(theme.accentColor)
@@ -79,25 +83,26 @@ struct MONUMandalaView: View {
         Button {
             onCellTap(cell)
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 Text(cell.title)
-                    .font(theme.sans(11.5, weight: .semibold))
+                    .font(theme.sans(13, weight: .semibold))
                     .foregroundStyle(cell.done ? theme.inkTertiary : theme.ink)
                     .strikethrough(cell.done)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.85)
 
                 if let subtitle = cell.subtitle {
                     Text(subtitle)
-                        .font(theme.sans(9, weight: .bold))
+                        .font(theme.sans(10, weight: .bold))
                         .foregroundStyle(theme.accentText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
-            .padding(7)
+            .padding(9)
             .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(height: cellHeight)
             .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(cell.done || cell.progress >= 1 ? theme.accentSoft : theme.surface)
@@ -123,10 +128,10 @@ struct MONUMandalaView: View {
 
     private var emptyCell: some View {
         Button(action: onEmptyTap) {
-            MONUIcon(.plus, size: 16)
+            MONUIcon(.plus, size: 18)
                 .foregroundStyle(theme.inkTertiary)
                 .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
+                .frame(height: cellHeight)
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(style: StrokeStyle(lineWidth: 1.4, dash: [4, 4]))

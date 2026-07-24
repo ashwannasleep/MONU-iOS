@@ -9,7 +9,13 @@ struct VisionView: View {
     var onEditDream: (MONUDream) -> Void = { _ in }
     var onEditHabit: (MONUDreamHabit) -> Void = { _ in }
     @State private var openDreamID: String?
-    @State private var showMandala = false
+    @State private var showMandala: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-monuMandala")
+        #else
+        return false
+        #endif
+    }()
     @State private var mandalaDreamID: String?
 
     var body: some View {

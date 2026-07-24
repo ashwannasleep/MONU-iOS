@@ -7,7 +7,16 @@ struct MONUMainView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = MONUStore()
 
-    @State private var selectedTab: MONURedesignTab = .today
+    @State private var selectedTab: MONURedesignTab = {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-monuTab"), i + 1 < args.count,
+           let tab = MONURedesignTab(rawValue: args[i + 1]) {
+            return tab
+        }
+        #endif
+        return .today
+    }()
     @State private var todayScope: MONUTodayScope = .day
     @State private var showCapture = false
     @State private var showVisionEditor = false
