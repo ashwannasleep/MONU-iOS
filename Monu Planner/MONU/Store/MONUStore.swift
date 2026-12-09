@@ -260,7 +260,8 @@ final class MONUStore: ObservableObject {
     }
 
     var greeting: String {
-        let hour = calendar.component(.hour, from: Date())
+        // Sample data is for screenshots, whose status bar reads 9:41.
+        let hour = isPreviewData ? 9 : calendar.component(.hour, from: Date())
         if hour < 12 { return "Good morning" }
         if hour < 18 { return "Good afternoon" }
         return "Good evening"
