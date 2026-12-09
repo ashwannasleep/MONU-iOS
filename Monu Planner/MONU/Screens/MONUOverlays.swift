@@ -192,6 +192,7 @@ struct MONUCaptureSheet: View {
 
 enum MONUAddSheetKind: Identifiable {
     case task
+    case editTask(MONUTask)
     case dream
     case bucket(editing: MONUBucketItem?)
     case habit(dreamID: String?)
@@ -201,6 +202,7 @@ enum MONUAddSheetKind: Identifiable {
     var id: String {
         switch self {
         case .task: "task"
+        case .editTask(let task): "edit-task-\(task.id)"
         case .dream: "dream"
         case .bucket(let item): "bucket-\(item?.id ?? "new")"
         case .habit(let dreamID): "habit-\(dreamID ?? "solo")"
@@ -439,7 +441,7 @@ struct MONUAddSheet: View {
     @ViewBuilder
     private var options: some View {
         switch sheet {
-        case .task:
+        case .task, .editTask:
             MONUFormCard {
                 MONUFormRow(icon: .flag, label: "Priority") {
                     priorityPicker
@@ -605,6 +607,7 @@ struct MONUAddSheet: View {
     private var sheetTitle: String {
         switch sheet {
         case .task: "New task"
+        case .editTask: "Edit task"
         case .dream: "New dream"
         case .bucket(let item): item == nil ? "Bucket list" : "Edit item"
         case .habit: "New habit"
@@ -621,7 +624,7 @@ struct MONUAddSheet: View {
 
     private var placeholder: String {
         switch sheet {
-        case .task: "Draft the proposal"
+        case .task, .editTask: "Draft the proposal"
         case .dream, .editDream: "Run a half marathon"
         case .bucket: "See the northern lights"
         case .habit, .editHabit: "Walk 10 minutes"
@@ -631,6 +634,7 @@ struct MONUAddSheet: View {
     private var deleteTitle: String {
         switch sheet {
         case .bucket: "Delete item"
+        case .editTask: "Delete task"
         case .editHabit: "Delete habit"
         case .editDream: "Delete dream"
         default: "Delete"
@@ -658,7 +662,7 @@ struct MONUAddSheet: View {
     private var isEditing: Bool {
         switch sheet {
         case .bucket(let item): item != nil
-        case .editHabit, .editDream: true
+        case .editTask, .editHabit, .editDream: true
         default: false
         }
     }
@@ -669,6 +673,14 @@ struct MONUAddSheet: View {
             text = editing.title
             category = editing.category
             note = editing.note ?? ""
+        case .editTask(let task):
+            text = task.title
+            priority = task.priority
+            if let time = task.time, let parsed = MONUStore.parseTaskTime(time),
+               let date = Calendar.current.date(bySettingHour: parsed.hour, minute: parsed.minute, second: 0, of: Date()) {
+                hasTime = true
+                timeDate = date
+            }
         case .editHabit(let habit):
             text = habit.title
         case .editDream(let dream):
@@ -685,6 +697,7 @@ struct MONUAddSheet: View {
 
     private func deleteCurrent() {
         switch sheet {
+        case .editTask(let task): store.deleteTask(task.id)
         case .bucket(let item?): store.deleteBucket(item.id)
         case .editHabit(let habit): store.deleteHabit(habit.id)
         case .editDream(let dream): store.deleteDream(dream.id)
@@ -701,6 +714,13 @@ struct MONUAddSheet: View {
         case .task:
             store.addTask(
                 text.trimmed,
+                priority: priority,
+                time: hasTime ? Self.timeFormatter.string(from: timeDate) : nil
+            )
+        case .editTask(let task):
+            store.updateTask(
+                task.id,
+                title: text.trimmed,
                 priority: priority,
                 time: hasTime ? Self.timeFormatter.string(from: timeDate) : nil
             )
@@ -1150,4 +1170,9 @@ private extension View {
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var isBlank: Bool { trimmed.isEmpty }
+}
+
+/// A count with its noun in the right number: "1 habit", "3 habits".
+func counted(_ count: Int, _ singular: String, plural: String? = nil) -> String {
+    "\(count) \(count == 1 ? singular : (plural ?? singular + "s"))"
 }

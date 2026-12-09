@@ -499,9 +499,10 @@ final class MONUStore: ObservableObject {
                 )
             }
 
-        let dreamHabitIDs = Set(apiHabits.filter { ($0.plan ?? "").hasPrefix("dream:") }.map(\.id))
+        // Every habit is checked off on Today, including the ones attached to
+        // a dream (setup's daily habit is one). Vision shows them again under
+        // their dream.
         habits = apiHabits
-            .filter { !dreamHabitIDs.contains($0.id) }
             .map { api in
                 let log = Self.parseLog(api.log)
                 return MONUHabit(
@@ -696,6 +697,23 @@ final class MONUStore: ObservableObject {
         mirrorToCalendarIfEnabled(taskID: record.id, title: title, date: date, time: time)
     }
 
+    func updateTask(_ id: String, title: String, priority: MONUTaskPriority, time: String?) {
+        guard let j = apiTasks.firstIndex(where: { $0.id == id }) else { return }
+        let eventChanged = apiTasks[j].text != title || apiTasks[j].time != time
+        apiTasks[j].text = title
+        apiTasks[j].duration = priority.rawValue
+        apiTasks[j].time = time
+        let record = apiTasks[j]
+        rebuild()
+        persist(.update(record))
+        // A task mirrored to Apple Calendar gets its event replaced, so the
+        // calendar shows the new title and time.
+        if eventChanged {
+            removeMirroredEvent(taskID: id)
+            mirrorToCalendarIfEnabled(taskID: id, title: title, date: record.localDay, time: time)
+        }
+    }
+
     func deleteTask(_ id: String) {
         guard let j = apiTasks.firstIndex(where: { $0.id == id }) else { return }
         let record = apiTasks.remove(at: j)
@@ -884,8 +902,8 @@ final class MONUStore: ObservableObject {
         persist(.delete(record))
     }
 
-    /// Adds a habit; pass a `dreamID` to attach it to a dream, or nil for a
-    /// standalone daily habit shown on the Today tab.
+    /// Adds a daily habit, shown on Today. Pass a `dreamID` to also list it
+    /// under that dream on Vision.
     func addHabit(_ title: String, dreamID: String?) {
         let record = Habit(
             name: title,

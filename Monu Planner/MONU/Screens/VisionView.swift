@@ -316,7 +316,7 @@ struct VisionView: View {
                         HStack(spacing: 8) {
                             Text(dream.timeframe)
                             Circle().fill(theme.inkTertiary).frame(width: 3, height: 3)
-                            Text("\(dream.habits.count) habits")
+                            Text(counted(dream.habits.count, "habit"))
                         }
                         .font(theme.sans(12.5))
                         .foregroundStyle(theme.inkSecondary)

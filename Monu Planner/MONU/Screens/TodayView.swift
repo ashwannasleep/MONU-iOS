@@ -10,6 +10,7 @@ struct TodayView: View {
     var onStartFocus: () -> Void = {}
     var onSelectDay: (Date) -> Void = { _ in }
     var onEditHabit: (MONUHabit) -> Void = { _ in }
+    var onEditTask: (MONUTask) -> Void = { _ in }
     var onRhythm: (MONURhythmPrompt) -> Void = { _ in }
     var onEditMonthGoals: () -> Void = {}
 
@@ -334,6 +335,11 @@ struct TodayView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onEditTask(task) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Edit task")
 
             if task.pomo && store.pomoOn {
                 Button {
@@ -355,6 +361,10 @@ struct TodayView: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 11)
+        .contextMenu {
+            Button { onEditTask(task) } label: { Label("Edit task", systemImage: "pencil") }
+            Button(role: .destructive) { store.deleteTask(task.id) } label: { Label("Delete task", systemImage: "trash") }
+        }
     }
 
     private var weekView: some View {

@@ -234,6 +234,7 @@ struct MONUMainView: View {
                     },
                     onSelectDay: { dayDetail = MONUDaySelection(date: $0) },
                     onEditHabit: { addSheet = .editHabit($0) },
+                    onEditTask: { addSheet = .editTask($0) },
                     onRhythm: openRhythm,
                     onEditMonthGoals: { showMonthGoals = true }
                 )

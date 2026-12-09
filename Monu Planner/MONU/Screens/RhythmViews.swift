@@ -768,7 +768,7 @@ struct MONUYearRecapView: View {
                         .foregroundStyle(month.isFuture ? theme.inkTertiary : theme.ink)
                     Spacer()
                     if month.tasksDone + month.habitChecks > 0 {
-                        Text("\(month.tasksDone) tasks · \(month.habitChecks) check-ins")
+                        Text("\(counted(month.tasksDone, "task")) · \(counted(month.habitChecks, "check-in"))")
                             .font(theme.sans(11.5))
                             .foregroundStyle(theme.inkTertiary)
                     }
