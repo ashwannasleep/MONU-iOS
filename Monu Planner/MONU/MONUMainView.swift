@@ -267,7 +267,10 @@ struct MONUMainView: View {
             }
         }
         .id(selectedTab)
-        .transition(.blurReplace)
+        // A plain fade. .blurReplace scales the page while it swaps, and the
+        // scroll view inside kept touch areas from mid-transition: after
+        // switching tabs, tapping Sign out hit Delete account below it.
+        .transition(.opacity)
         .animation(.easeOut(duration: 0.35), value: selectedTab)
     }
 }
