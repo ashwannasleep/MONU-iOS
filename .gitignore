@@ -98,8 +98,9 @@ build/
 dist/
 node_modules/
 aws-exports.js
-awsconfiguration.json
-amplifyconfiguration.json
+# awsconfiguration.json and amplifyconfiguration.json are committed: the
+# app bundles them, and Xcode Cloud builds from a fresh clone. They hold
+# only the API endpoint and Cognito pool and client IDs, no secrets.
 amplifyconfiguration.dart
 amplify-build-config.json
 amplify-gradle-config.json
