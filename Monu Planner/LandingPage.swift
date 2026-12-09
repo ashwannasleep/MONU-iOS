@@ -35,28 +35,22 @@ struct LandingPageView: View {
                 Spacer()
 
                 VStack(spacing: 6) {
-                    Button {
-                        authSheet = .signUp
-                    } label: {
-                        Text("Create an account")
-                            .font(theme.sans(16.5, weight: .semibold))
-                            .foregroundStyle(theme.background)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(theme.ink)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if authManager.sessionEnded {
+                        Text("You were signed out. Sign in again to continue.")
+                            .font(theme.sans(14))
+                            .foregroundStyle(theme.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.bottom, 12)
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        authSheet = .signIn
-                    } label: {
-                        Text("Sign in")
-                            .font(theme.sans(16.5, weight: .medium))
-                            .foregroundStyle(theme.ink)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
+                    // Someone coming back after a session ended mostly wants
+                    // to sign in, so that becomes the main button.
+                    let returning = authManager.sessionEnded
+                    primaryButton(returning ? "Sign in" : "Create an account") {
+                        authSheet = returning ? .signIn : .signUp
                     }
-                    .buttonStyle(.plain)
+                    secondaryButton(returning ? "Create an account" : "Sign in") {
+                        authSheet = returning ? .signUp : .signIn
+                    }
                 }
                 .disabled(authManager.isSigningOut)
                 .opacity(isCheckingSession ? 0 : 1)
@@ -81,16 +75,41 @@ struct LandingPageView: View {
         .animation(.easeOut(duration: 0.3), value: isCheckingSession)
     }
 
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(theme.sans(16.5, weight: .semibold))
+                .foregroundStyle(theme.background)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(theme.ink)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(theme.sans(16.5, weight: .medium))
+                .foregroundStyle(theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Session
 
     private func checkExistingSession() {
         Task {
-            let signedIn = (try? await Amplify.Auth.fetchAuthSession().isSignedIn) ?? false
-            if signedIn {
+            let session = try? await Amplify.Auth.fetchAuthSession()
+            if let session, AuthenticationManager.isExpired(session) {
+                await authManager.endExpiredSession()
+            } else if session?.isSignedIn == true {
                 await enter()
-            } else {
-                await MainActor.run { isCheckingSession = false }
+                return
             }
+            await MainActor.run { isCheckingSession = false }
         }
     }
 
@@ -105,10 +124,12 @@ struct LandingPageView: View {
     }
 
     private func enter() async {
+        await AuthenticationManager.releaseEndedSessionData()
         let name = await displayName()
         UserDefaults.standard.set(name, forKey: "monu_name")
         await MainActor.run {
             authManager.isAuthenticated = true
+            authManager.sessionEnded = false
             onStart()
         }
         await authManager.checkAuthenticationStatus()

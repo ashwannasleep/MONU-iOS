@@ -259,9 +259,13 @@ struct AuthModal: View {
         do {
             switch mode {
             case .signIn:
-                // Check if already signed in to avoid invalid state error
+                // Check if already signed in to avoid invalid state error.
+                // An expired session still counts as signed in: clear its
+                // dead tokens and sign in fresh.
                 let currentSession = try await Amplify.Auth.fetchAuthSession()
-                if currentSession.isSignedIn {
+                if AuthenticationManager.isExpired(currentSession) {
+                    _ = await Amplify.Auth.signOut()
+                } else if currentSession.isSignedIn {
                     await MainActor.run {
                         loading = false
                         message = "You are already signed in. Please refresh the app."
