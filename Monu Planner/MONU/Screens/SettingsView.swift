@@ -1,5 +1,6 @@
 import SwiftUI
 import Amplify
+import StoreKit
 
 struct SettingsView: View {
     @Environment(\.monuTheme) private var theme
@@ -9,6 +10,9 @@ struct SettingsView: View {
     @State private var showDeleteConfirm = false
     @State private var isDeleting = false
     @State private var deleteError: String?
+    @State private var showMailFallback = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -106,6 +110,32 @@ struct SettingsView: View {
                     )
                 }
 
+                settingsGroup(title: "Feedback") {
+                    settingsRow(
+                        icon: .note,
+                        title: "Send feedback",
+                        subtitle: MONULinks.feedbackEmail,
+                        trailing: {
+                            MONUIcon(.chevR, size: 17)
+                                .foregroundStyle(theme.inkTertiary)
+                        }
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: sendFeedback)
+                    separator
+                    settingsRow(
+                        icon: .heart,
+                        title: "Leave a review",
+                        subtitle: "On the App Store",
+                        trailing: {
+                            MONUIcon(.chevR, size: 17)
+                                .foregroundStyle(theme.inkTertiary)
+                        }
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: leaveReview)
+                }
+
                 settingsGroup(title: "Account") {
                     settingsRow(
                         icon: .doorOut,
@@ -161,6 +191,14 @@ struct SettingsView: View {
         } message: {
             Text("This permanently removes your account and all tasks, habits, dreams, and bucket list items.")
         }
+        .alert("No mail app set up", isPresented: $showMailFallback) {
+            Button("Copy address") {
+                UIPasteboard.general.string = MONULinks.feedbackEmail
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Write to \(MONULinks.feedbackEmail)")
+        }
         .alert(
             "Account not deleted",
             isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
@@ -168,6 +206,33 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(deleteError ?? "")
+        }
+    }
+
+    /// Opens a new email to MONU with the app and iOS version filled in,
+    /// so a bug report says what it ran on.
+    private func sendFeedback() {
+        var mail = URLComponents()
+        mail.scheme = "mailto"
+        mail.path = MONULinks.feedbackEmail
+        mail.queryItems = [
+            URLQueryItem(name: "subject", value: "MONU feedback"),
+            URLQueryItem(name: "body", value: "\n\n\n—\nMONU \(MONULinks.version) · iOS \(UIDevice.current.systemVersion)"),
+        ]
+        guard let url = mail.url else { showMailFallback = true; return }
+        openURL(url) { accepted in
+            if !accepted { showMailFallback = true }
+        }
+    }
+
+    /// The App Store's write-a-review page once the app ID is set; until
+    /// then, Apple's in-app rating prompt (which iOS may choose not to show).
+    private func leaveReview() {
+        if !MONULinks.appStoreID.isEmpty,
+           let url = URL(string: "https://apps.apple.com/app/id\(MONULinks.appStoreID)?action=write-review") {
+            openURL(url)
+        } else {
+            requestReview()
         }
     }
 
@@ -321,7 +386,7 @@ struct SettingsView: View {
                 .font(theme.serif(22, weight: .semibold))
                 .kerning(4)
                 .foregroundStyle(theme.inkTertiary)
-            Text("MONU · Version 2.0")
+            Text("Version \(MONULinks.version)")
                 .font(theme.sans(11.5))
                 .foregroundStyle(theme.inkTertiary)
         }
@@ -366,4 +431,20 @@ private struct MONUToggle: View {
         }
     }
     return PreviewWrapper()
+}
+
+enum MONULinks {
+    static let feedbackEmail = "contactmonuplanner@gmail.com"
+    /// The app's Apple ID: App Store Connect → App Information → Apple ID
+    /// (digits only). Empty until set; "Leave a review" then falls back to
+    /// the in-app rating prompt.
+    static let appStoreID = ""
+
+    /// "2.0 (1)"
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
 }
