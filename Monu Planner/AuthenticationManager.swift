@@ -91,8 +91,7 @@ final class AuthenticationManager: ObservableObject {
                 self.currentUser = nil
                 self.displayName = nil
                 self.userEmail = nil
-                UserDefaults.standard.removeObject(forKey: "monu_name")
-                UserDefaults.standard.removeObject(forKey: "user_email")
+                MONUStore.clearLocalAccountData()
                 print(self.isAuthenticated ? "⚠️ SDK still says signed in" : "✅ Fully signed out")
             }
         } catch {

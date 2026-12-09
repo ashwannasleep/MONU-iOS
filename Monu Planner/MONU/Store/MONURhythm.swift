@@ -13,7 +13,7 @@ import UserNotifications
 //   daily     → Today shows just today, led by that focus
 //   yearly    → a recap built from everything above
 //
-// Stored on-device as JSON — the GraphQL schema has no table for it.
+// Stored on-device as JSON and mirrored to the account (MONUPlanSync.swift).
 
 struct MONUGoal: Codable, Identifiable, Equatable {
     var id = UUID().uuidString

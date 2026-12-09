@@ -80,6 +80,7 @@ struct MONUMainView: View {
                 Task {
                     await store.refreshEvents()
                     await store.syncReminderSwitches()
+                    await store.syncPlan()
                 }
             }
         }

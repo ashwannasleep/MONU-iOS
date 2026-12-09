@@ -177,8 +177,7 @@ struct SettingsView: View {
         do {
             try await MONUAccountDeleter.deleteAllUserData()
             try await Amplify.Auth.deleteUser()
-            UserDefaults.standard.removeObject(forKey: "monu_name")
-            UserDefaults.standard.removeObject(forKey: "user_email")
+            MONUStore.clearLocalAccountData()
             authManager.isAuthenticated = false
             authManager.currentUser = nil
         } catch {

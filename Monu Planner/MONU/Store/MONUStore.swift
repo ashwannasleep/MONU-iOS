@@ -174,7 +174,10 @@ final class MONUStore: ObservableObject {
     @Published var streak: Int = 0
     @Published var visionYear: Int = Calendar.current.component(.year, from: Date())
     @Published var visionStatement: String {
-        didSet { UserDefaults.standard.set(visionStatement, forKey: "monu_vision_statement") }
+        didSet {
+            UserDefaults.standard.set(visionStatement, forKey: "monu_vision_statement")
+            planDidChange()
+        }
     }
 
     // Settings
@@ -204,15 +207,23 @@ final class MONUStore: ObservableObject {
     var calLinked: Bool { appleLinked || googleLinked }
 
     // Planning rhythm (yearly setup → monthly goals → weekly review → daily).
-    // Kept on-device: the GraphQL schema has no table for it.
+    // Saved on-device and mirrored to the account (see MONUPlanSync.swift).
     /// True while showing seeded marketing data — nothing is written to disk.
     var isPreviewData = false
     @Published var rhythm: MONURhythmState {
         didSet {
             guard !isPreviewData else { return }
             rhythm.save()
+            planDidChange()
         }
     }
+    var planRecord: YearlyGoal?
+    var planPushTask: Task<Void, Never>?
+    var isApplyingRemotePlan = false
+    var planPulled = false
+    var isSyncingPlan = false
+    var isPushingPlan = false
+    var planPushPending = false
     @Published var rhythmRemindersOn: Bool {
         didSet { UserDefaults.standard.set(rhythmRemindersOn, forKey: "monu_rhythm_reminders") }
     }
@@ -307,6 +318,7 @@ final class MONUStore: ObservableObject {
         apiGoals = await goalList
         apiBucket = await bucketList
         apiCaptures = await captureList
+        await syncPlan()
 
         rebuild()
         isLoading = false
@@ -398,13 +410,7 @@ final class MONUStore: ObservableObject {
     /// can then keep what they have instead of showing an empty list.
     private func fetchListIfOK<M: Model>(_ type: M.Type) async -> [M]? {
         do {
-            let result = try await Amplify.API.query(request: .list(type))
-            switch result {
-            case .success(let items):
-                return items.map { $0 }
-            case .failure(let error):
-                print("⚠️ MONUStore fetch \(type) failed: \(error)")
-            }
+            return try await MONUAPI.listAll(type)
         } catch {
             print("⚠️ MONUStore fetch \(type) failed: \(error)")
         }
@@ -1425,9 +1431,7 @@ enum MONUAccountDeleter {
     }
 
     private static func deleteAll<M: Model>(_ type: M.Type) async throws {
-        let result = try await Amplify.API.query(request: .list(type))
-        let items = try result.get()
-        for item in items {
+        for item in try await MONUAPI.listAll(type) {
             let deleted = try await Amplify.API.mutate(request: .delete(item))
             if case .failure(let error) = deleted { throw error }
         }
