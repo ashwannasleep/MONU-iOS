@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// Entry gate: the landing threshold (wordmark, quote, Start Planning —
-/// or sign-in when logged out), then the MONU tab experience.
+/// Entry gate: the sign-in page when signed out, otherwise straight into
+/// the MONU tabs.
 struct ContentView: View {
     @EnvironmentObject var authManager: AuthenticationManager
-    @EnvironmentObject var themeManager: ThemeManager
 
     @State private var hasEntered = false
+    @AppStorage("isDarkMode") private var isDarkMode = false
+    @AppStorage("selectedThemeColor") private var accentRaw = MONUAccentName.blue.rawValue
+
+    private var landingTheme: MONUTheme {
+        MONUTheme(isDark: isDarkMode, accentName: MONUAccentName(rawValue: accentRaw) ?? .blue)
+    }
 
     private var isUIPreview: Bool {
         #if DEBUG
@@ -20,14 +25,16 @@ struct ContentView: View {
         ZStack {
             if (authManager.isAuthenticated && hasEntered) || isUIPreview {
                 MONUMainView()
-                    .transition(.blurReplace)
+                    .transition(.opacity)
             } else {
                 LandingPageView {
-                    withAnimation(.easeInOut(duration: 0.6)) {
+                    withAnimation(.easeInOut(duration: 0.4)) {
                         hasEntered = true
                     }
                 }
-                .transition(.blurReplace)
+                .environment(\.monuTheme, landingTheme)
+                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.6), value: hasEntered)

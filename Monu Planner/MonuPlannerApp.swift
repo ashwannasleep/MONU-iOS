@@ -8,7 +8,6 @@ import GoogleSignIn
 @main
 struct MonuPlannerApp: App {
     @StateObject private var authManager = AuthenticationManager()
-    @StateObject private var themeManager = ThemeManager.shared
     @State private var amplifyConfigured = false
     @State private var initializationError: String?
 
@@ -41,7 +40,6 @@ struct MonuPlannerApp: App {
                 } else {
                     ContentView()
                         .environmentObject(authManager)
-                        .environmentObject(themeManager)
                         .task { await authManager.checkAuthenticationStatus() }
                 }
             }

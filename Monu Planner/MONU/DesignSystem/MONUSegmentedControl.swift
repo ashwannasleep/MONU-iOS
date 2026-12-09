@@ -8,43 +8,44 @@ enum MONUTodayScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Day / Week / Month as plain words on a ruled line, the current one
+/// underlined, like the index tabs of a planner.
 struct MONUSegmentedControl: View {
     @Environment(\.monuTheme) private var theme
     @Binding var selection: MONUTodayScope
-    @Namespace private var thumb
+    @Namespace private var underline
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 24) {
             ForEach(MONUTodayScope.allCases) { scope in
                 let isSelected = selection == scope
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(.easeOut(duration: 0.22)) {
                         selection = scope
                     }
                 } label: {
                     Text(scope.rawValue)
-                        .font(theme.sans(14, weight: isSelected ? .bold : .semibold))
-                        .foregroundStyle(isSelected ? theme.accentInk : theme.inkSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background {
+                        .font(theme.sans(16, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? theme.ink : theme.inkTertiary)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) {
                             if isSelected {
-                                Capsule()
-                                    .fill(theme.accentColor)
-                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                                Rectangle()
+                                    .fill(theme.ink)
+                                    .frame(height: 1.5)
+                                    .matchedGeometryEffect(id: "underline", in: underline)
                             }
                         }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            Spacer(minLength: 0)
         }
-        .padding(4)
-        .background(
-            Capsule()
-                .fill(theme.isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.04))
-        )
-        .overlay {
-            Capsule().stroke(theme.line, lineWidth: 1)
+        .padding(.horizontal, 4)
+        .background(alignment: .bottom) {
+            theme.line.frame(height: 1)
         }
         .sensoryFeedback(.selection, trigger: selection)
     }

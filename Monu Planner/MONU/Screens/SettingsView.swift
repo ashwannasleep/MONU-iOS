@@ -22,11 +22,10 @@ struct SettingsView: View {
                 settingsGroup(title: "Connected calendars") {
                     settingsRow(
                         icon: .calLink,
-                        tone: Color(hex: 0x5C7C8C),
                         title: "Apple Calendar",
                         subtitle: store.appleLinked ? "Showing today's events" : "Not connected",
                         trailing: {
-                            MONUToggle(isOn: store.appleLinked, tone: Color(hex: 0x5C7C8C)) {
+                            MONUToggle(isOn: store.appleLinked) {
                                 store.toggleApple()
                             }
                         }
@@ -34,11 +33,10 @@ struct SettingsView: View {
                     separator
                     settingsRow(
                         icon: .calLink,
-                        tone: Color(hex: 0xC25B4A),
                         title: "Google Calendar",
                         subtitle: store.googleLinked ? "Showing today's events" : "Sign in with Google to connect",
                         trailing: {
-                            MONUToggle(isOn: store.googleLinked, tone: Color(hex: 0xC25B4A)) {
+                            MONUToggle(isOn: store.googleLinked) {
                                 store.toggleGoogle()
                             }
                         }
@@ -46,13 +44,12 @@ struct SettingsView: View {
                     separator
                     settingsRow(
                         icon: .clock,
-                        tone: Color(hex: 0x71875F),
                         title: "Timed tasks → calendar",
                         subtitle: store.pushTasksToCalendar
                             ? "New timed tasks appear in Apple Calendar"
                             : "Tasks stay only in MONU",
                         trailing: {
-                            MONUToggle(isOn: store.pushTasksToCalendar, tone: Color(hex: 0x71875F)) {
+                            MONUToggle(isOn: store.pushTasksToCalendar) {
                                 store.togglePushTasks()
                             }
                         }
@@ -77,11 +74,10 @@ struct SettingsView: View {
                 settingsGroup(title: "Focus & reminders") {
                     settingsRow(
                         icon: .timer,
-                        tone: Color(hex: 0xB07A3C),
                         title: "Pomodoro timer",
                         subtitle: "\(store.focusTotal / 60) min focus sessions",
                         trailing: {
-                            MONUToggle(isOn: store.pomoOn, tone: Color(hex: 0xB07A3C)) {
+                            MONUToggle(isOn: store.pomoOn) {
                                 store.togglePomo()
                             }
                         }
@@ -89,11 +85,10 @@ struct SettingsView: View {
                     separator
                     settingsRow(
                         icon: .bell,
-                        tone: Color(hex: 0x8A6480),
                         title: "Daily reminders",
                         subtitle: "Every day at 8:00 AM",
                         trailing: {
-                            MONUToggle(isOn: store.remindOn, tone: Color(hex: 0x8A6480)) {
+                            MONUToggle(isOn: store.remindOn) {
                                 store.toggleRemind()
                             }
                         }
@@ -101,11 +96,10 @@ struct SettingsView: View {
 
                     settingsRow(
                         icon: .repeatIcon,
-                        tone: Color(hex: 0x5C7C8C),
                         title: "Rhythm reminders",
                         subtitle: "Sunday review, monthly goals",
                         trailing: {
-                            MONUToggle(isOn: store.rhythmRemindersOn, tone: Color(hex: 0x5C7C8C)) {
+                            MONUToggle(isOn: store.rhythmRemindersOn) {
                                 store.toggleRhythmReminders()
                             }
                         }
@@ -248,15 +242,13 @@ struct SettingsView: View {
         subtitle: String? = nil,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        let chipColor = tone ?? theme.accentColor
-
         return HStack(spacing: 13) {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(chipColor.opacity(theme.isDark ? 0.18 : 0.12))
+                .fill(tone.map { $0.opacity(theme.isDark ? 0.18 : 0.12) } ?? theme.surfaceSecondary)
                 .frame(width: 34, height: 34)
                 .overlay {
                     MONUIcon(icon, size: 19)
-                        .foregroundStyle(chipColor)
+                        .foregroundStyle(tone ?? theme.inkSecondary)
                 }
 
             VStack(alignment: .leading, spacing: 1) {

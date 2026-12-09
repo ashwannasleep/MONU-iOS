@@ -64,6 +64,7 @@ struct MONUMainView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.syncError)
         .environment(\.monuTheme, store.theme)
+        .tint(store.theme.accentText)
         .preferredColorScheme(store.isDark ? .dark : .light)
         .task {
             await store.loadAll()
@@ -76,7 +77,10 @@ struct MONUMainView: View {
         .onChange(of: scenePhase) { _, phase in
             // Calendars change outside the app — refresh whenever we return.
             if phase == .active {
-                Task { await store.refreshEvents() }
+                Task {
+                    await store.refreshEvents()
+                    await store.syncReminderSwitches()
+                }
             }
         }
         .sheet(isPresented: $showCapture) {

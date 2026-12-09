@@ -25,13 +25,6 @@ struct TodayView: View {
         return Calendar.current.date(from: comps)
     }
 
-    private func dateInCurrentWeek(dayOfMonth: Int) -> Date? {
-        guard let weekStart = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start else { return nil }
-        return (0..<7)
-            .compactMap { Calendar.current.date(byAdding: .day, value: $0, to: weekStart) }
-            .first { Calendar.current.component(.day, from: $0) == dayOfMonth }
-    }
-
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
@@ -76,7 +69,6 @@ struct TodayView: View {
     private var dayView: some View {
         let doneTasks = store.tasks.filter(\.done).count
         let totalTasks = store.tasks.count
-        let taskProgress = totalTasks > 0 ? Double(doneTasks) / Double(totalTasks) : 0
         let habitsDone = store.habits.filter(\.done).count
 
         return VStack(spacing: 16) {
@@ -87,37 +79,15 @@ struct TodayView: View {
 
             heroCard {
                 VStack(spacing: 0) {
-                    HStack(spacing: 16) {
-                        MONUProgressRing(
-                            value: taskProgress,
-                            size: 72,
-                            stroke: 7,
-                            color: theme.accentText,
-                            track: theme.isDark ? Color.white.opacity(0.1) : Color.black.opacity(0.07),
-                            glow: false
-                        ) {
-                            if totalTasks == 0 {
-                                Text("–")
-                                    .font(theme.serif(22, weight: .semibold))
-                                    .foregroundStyle(theme.inkTertiary)
-                            } else {
-                                Text("\(Int(taskProgress * 100))")
-                                    .font(theme.serif(22, weight: .semibold))
-                                    .foregroundStyle(theme.ink)
-                                    .contentTransition(.numericText())
-                                    .animation(.spring(response: 0.5, dampingFraction: 0.8), value: taskProgress)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            MONUEyebrow(text: store.todayIntention.label)
-                            Text(store.todayIntention.text)
-                                .font(theme.serif(19, weight: .medium))
-                                .foregroundStyle(theme.ink)
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                    VStack(alignment: .leading, spacing: 5) {
+                        MONUEyebrow(text: store.todayIntention.label)
+                        Text(store.todayIntention.text)
+                            .font(theme.serif(21, weight: .medium))
+                            .foregroundStyle(theme.ink)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Rectangle()
                         .fill(theme.line)
@@ -143,16 +113,16 @@ struct TodayView: View {
                     HStack(spacing: 9) {
                         MONUIcon(.timer, size: 17)
                         Text("Focus timer · \(store.focusTotal / 60) min")
-                            .font(theme.sans(14.5, weight: .bold))
+                            .font(theme.sans(15, weight: .medium))
                     }
-                    .foregroundStyle(theme.accentText)
+                    .foregroundStyle(theme.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(theme.accentSoft)
+                    .background(theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(theme.accentColor.opacity(0.35), lineWidth: 1)
+                            .stroke(theme.line, lineWidth: 1)
                     }
                 }
                 .buttonStyle(.monuPress)
@@ -388,40 +358,21 @@ struct TodayView: View {
 
     private var weekView: some View {
         VStack(spacing: 16) {
-            MONUCard(padding: 16) {
-                MONUEyebrow(text: "Tasks this week")
-                    .padding(.bottom, 14)
-
-                HStack {
-                    ForEach(store.week) { day in
-                        Button {
-                            if let date = dateInCurrentWeek(dayOfMonth: day.date) {
-                                onSelectDay(date)
-                            }
-                        } label: {
-                            VStack(spacing: 7) {
-                                Text(day.weekday)
-                                    .font(theme.sans(12, weight: .semibold))
-                                    .foregroundStyle(day.isToday ? theme.accentText : theme.inkTertiary)
-
-                                MONUProgressRing(
-                                    value: day.progress,
-                                    size: 34,
-                                    stroke: 3.5,
-                                    color: day.isToday ? theme.accentText : theme.sage,
-                                    track: theme.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)
-                                ) {
-                                    Text("\(day.date)")
-                                        .font(theme.sans(11, weight: .bold))
-                                        .foregroundStyle(theme.inkSecondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.monuPress)
-                    }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(store.weekRangeTitle)
+                    .font(theme.serif(26, weight: .semibold))
+                    .foregroundStyle(theme.ink)
+                if let focus = store.currentWeekFocus {
+                    Text("Focus: \(focus)")
+                        .font(theme.sans(15))
+                        .foregroundStyle(theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+
+            weekSpread
 
             if !store.habits.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -429,115 +380,89 @@ struct TodayView: View {
                     MONUHabitTracker(habits: store.habits)
                 }
             }
+        }
+    }
 
-            if !store.weekSchedule.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                MONURowHead(title: "Schedule", hint: "this week")
-                MONUCard(padding: 6) {
-                    ForEach(Array(store.weekSchedule.enumerated()), id: \.element.id) { index, day in
-                        if index > 0 {
-                            Divider().overlay(theme.line)
-                        }
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(day.label)
-                                .font(theme.sans(12.5, weight: .bold))
-                                .foregroundStyle(theme.inkSecondary)
-                                .frame(width: 52, alignment: .leading)
-                                .padding(.top, 1)
-
-                            VStack(alignment: .leading, spacing: 7) {
-                                ForEach(day.events) { event in
-                                    HStack(spacing: 8) {
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .fill(event.color)
-                                            .frame(width: 3, height: 15)
-                                        Text(event.title)
-                                            .font(theme.sans(14, weight: .medium))
-                                            .foregroundStyle(theme.ink)
-                                            .lineLimit(1)
-                                        Spacer(minLength: 4)
-                                        Text(event.time)
-                                            .font(theme.sans(11.5))
-                                            .foregroundStyle(theme.inkTertiary)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 9)
-                    }
-                }
-            }
-            }
-
-            if !store.weekPriorities.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                MONURowHead(title: "Priorities", hint: "\(store.weekPriorities.count)")
-                MONUCard(padding: 8) {
-                    ForEach(Array(store.weekPriorities.enumerated()), id: \.offset) { index, priority in
-                        if index > 0 {
-                            Divider().overlay(theme.line)
-                        }
-                        HStack(spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(theme.serif(18, weight: .semibold))
-                                .foregroundStyle(theme.accentText)
-                                .frame(width: 18)
-
-                            Text(priority)
-                                .font(theme.sans(15.5, weight: .medium))
-                                .foregroundStyle(theme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 11)
-                    }
-                }
-            }
-            }
-
-            let weekTasks = store.weekTasks
-            if !weekTasks.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                let done = weekTasks.filter(\.done).count
-                MONURowHead(title: "This week's to-dos", hint: "\(done)/\(weekTasks.count) done")
-
-                MONUCard(padding: 8) {
-                    ForEach(Array(weekTasks.enumerated()), id: \.element.id) { index, task in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(theme.line)
-                                .frame(height: 1)
-                                .padding(.leading, 56)
-                        }
-                        HStack(spacing: 12) {
-                            Text(task.dayLabel)
-                                .font(theme.sans(12, weight: .bold))
-                                .foregroundStyle(theme.inkSecondary)
-                                .frame(width: 40, alignment: .leading)
-
-                            MONUCheckButton(done: task.done, size: 22) {
-                                store.toggleTask(task.id)
-                            }
-
-                            Text(task.title)
-                                .font(theme.sans(14.5, weight: .medium))
-                                .foregroundStyle(task.done ? theme.inkTertiary : theme.ink)
-                                .strikethrough(task.done)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Circle()
-                                .fill(task.priority == .low ? theme.line : task.priority.color)
-                                .frame(width: 7, height: 7)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 9)
-                    }
-                }
-            }
+    /// A planner week spread: one ruled row per day, the date in the margin,
+    /// that day's events and tasks written beside it.
+    private var weekSpread: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(store.weekPage.enumerated()), id: \.element.id) { index, day in
+                if index > 0 { theme.line.frame(height: 1) }
+                weekRow(day)
             }
         }
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.lineStrong, lineWidth: 1)
+        }
+    }
+
+    private func weekRow(_ day: MONUWeekPageDay) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 3) {
+                Text(day.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(theme.sans(10.5, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(day.isToday ? theme.accentText : theme.inkTertiary)
+                Text(day.date.formatted(.dateTime.day()))
+                    .font(theme.serif(19, weight: .semibold))
+                    .foregroundStyle(day.isToday ? theme.surface : theme.ink)
+                    .frame(width: 32, height: 32)
+                    .background {
+                        if day.isToday { Circle().fill(theme.accentText) }
+                    }
+            }
+            .frame(width: 58)
+            .padding(.vertical, 11)
+
+            theme.line.frame(width: 1)
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(day.events) { event in
+                    HStack(spacing: 8) {
+                        Capsule()
+                            .fill(event.color)
+                            .frame(width: 3, height: 14)
+                        Text(event.title)
+                            .font(theme.sans(14))
+                            .foregroundStyle(theme.inkSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(event.time)
+                            .font(theme.sans(12))
+                            .foregroundStyle(theme.inkTertiary)
+                    }
+                }
+                ForEach(day.tasks) { task in
+                    HStack(spacing: 10) {
+                        MONUCheckButton(done: task.done, size: 19) {
+                            store.toggleTask(task.id)
+                        }
+                        Text(task.title)
+                            .font(theme.sans(14.5))
+                            .foregroundStyle(task.done ? theme.inkTertiary : theme.ink)
+                            .strikethrough(task.done)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let time = task.time {
+                            Text(time)
+                                .font(theme.sans(12))
+                                .foregroundStyle(theme.inkTertiary)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onSelectDay(day.date) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide).month().day()))
     }
 
     private var monthView: some View {

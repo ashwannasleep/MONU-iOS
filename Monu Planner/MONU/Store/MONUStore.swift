@@ -44,12 +44,13 @@ struct MONUTask: Identifiable {
     var pomo: Bool
 }
 
-struct MONUWeekDay: Identifiable {
-    let id = UUID()
-    let weekday: String
-    let date: Int
-    let progress: Double
+/// One row of the Week spread.
+struct MONUWeekPageDay: Identifiable {
+    let id: String
+    let date: Date
     let isToday: Bool
+    let tasks: [MONUTask]
+    let events: [MONUEvent]
 }
 
 struct MONUMonthCell: Identifiable {
@@ -222,8 +223,6 @@ final class MONUStore: ObservableObject {
     @Published var eventsByDay: [String: [MONUEvent]] = [:]
     @Published var habits: [MONUHabit] = []
     @Published var tasks: [MONUTask] = []
-    @Published var week: [MONUWeekDay] = []
-    @Published var weekPriorities: [String] = []
     @Published var monthName: String = ""
     @Published var monthYear: Int = Calendar.current.component(.year, from: Date())
     @Published var monthCells: [MONUMonthCell] = []
@@ -537,12 +536,6 @@ final class MONUStore: ObservableObject {
 
     private func rebuildDerived() {
         streak = overallStreak()
-        week = buildWeek()
-        weekPriorities = tasks
-            .filter { !$0.done }
-            .sorted { rank($0.priority) < rank($1.priority) }
-            .prefix(3)
-            .map(\.title)
         buildMonth()
         publishWidgetSnapshot()
     }
@@ -572,25 +565,44 @@ final class MONUStore: ObservableObject {
 
     /// Every task dated in the current week, in date order — the Week
     /// view's to-do list. Uses the weekday name as the day label.
-    var weekTasks: [MONUMonthTask] {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: Date()) else { return [] }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE"
-        return apiTasks
-            .filter { week.contains($0.localDay) }
-            .sorted {
-                let l = $0.localDay, r = $1.localDay
-                return l == r ? Self.taskSortKey($0) < Self.taskSortKey($1) : l < r
-            }
-            .map { api in
-                MONUMonthTask(
-                    id: api.id,
-                    dayLabel: formatter.string(from: api.localDay),
-                    title: api.text,
-                    done: api.done ?? false,
-                    priority: MONUTaskPriority(rawValue: api.duration ?? "") ?? .med
-                )
-            }
+    /// This week, day by day, for the Week spread.
+    var weekPage: [MONUWeekPageDay] {
+        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else { return [] }
+        return (0..<7).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: weekStart) else { return nil }
+            let key = Self.dateKey(day)
+            let dayTasks = apiTasks
+                .filter { calendar.isDate($0.localDay, inSameDayAs: day) }
+                .sorted { Self.taskSortKey($0) < Self.taskSortKey($1) }
+                .map { api in
+                    MONUTask(
+                        id: api.id,
+                        title: api.text,
+                        time: api.time?.isEmpty == false ? api.time : nil,
+                        priority: MONUTaskPriority(rawValue: api.duration ?? "") ?? .med,
+                        done: api.done ?? false,
+                        pomo: false
+                    )
+                }
+            return MONUWeekPageDay(
+                id: key,
+                date: day,
+                isToday: calendar.isDateInToday(day),
+                tasks: dayTasks,
+                events: eventsByDay[key] ?? []
+            )
+        }
+    }
+
+    /// "December 6 – 12", or "Nov 29 – Dec 5" across a month boundary.
+    var weekRangeTitle: String {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: Date()),
+              let end = calendar.date(byAdding: .day, value: 6, to: week.start) else { return "This week" }
+        let start = week.start
+        if calendar.isDate(start, equalTo: end, toGranularity: .month) {
+            return "\(start.formatted(.dateTime.month(.wide).day())) – \(end.formatted(.dateTime.day()))"
+        }
+        return "\(start.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day()))"
     }
 
     /// Mirrors today's numbers into the shared App Group so the home-screen
@@ -629,14 +641,6 @@ final class MONUStore: ObservableObject {
         if let data = try? JSONEncoder().encode(snapshot) {
             defaults.set(data, forKey: "monu_widget_snapshot")
             WidgetCenter.shared.reloadAllTimelines()
-        }
-    }
-
-    private func rank(_ p: MONUTaskPriority) -> Int {
-        switch p {
-        case .high: 0
-        case .med: 1
-        case .low: 2
         }
     }
 
@@ -1063,19 +1067,6 @@ final class MONUStore: ObservableObject {
         eventsByDay[Self.dateKey(date)] ?? []
     }
 
-    /// Week days that have calendar events, in order — powers the Week view.
-    var weekSchedule: [(id: String, label: String, events: [MONUEvent])] {
-        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else { return [] }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE d"
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: weekStart) else { return nil }
-            let key = Self.dateKey(day)
-            guard let dayEvents = eventsByDay[key], !dayEvents.isEmpty else { return nil }
-            return (id: key, label: formatter.string(from: day), events: dayEvents)
-        }
-    }
-
     // MARK: Focus session (Pomodoro)
     // Wall-clock based so it stays correct across backgrounding, and lives
     // in the store so closing the overlay doesn't kill the session.
@@ -1205,6 +1196,15 @@ final class MONUStore: ObservableObject {
         }
     }
 
+    /// Notifications can be turned off in iOS Settings while MONU is closed;
+    /// keep the switches honest instead of showing reminders that never come.
+    func syncReminderSwitches() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        guard status == .denied else { return }
+        if remindOn { remindOn = false }
+        if rhythmRemindersOn { rhythmRemindersOn = false }
+    }
+
     private func scheduleDailyReminder() {
         let content = UNMutableNotificationContent()
         content.title = "Today’s plan"
@@ -1247,20 +1247,6 @@ final class MONUStore: ObservableObject {
         let dayTasks = apiTasks.filter { calendar.isDate($0.localDay, inSameDayAs: date) }
         guard !dayTasks.isEmpty else { return 0 }
         return Double(dayTasks.filter { $0.done == true }.count) / Double(dayTasks.count)
-    }
-
-    private func buildWeek() -> [MONUWeekDay] {
-        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else { return [] }
-        let symbols = ["S", "M", "T", "W", "T", "F", "S"]
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: weekStart) else { return nil }
-            return MONUWeekDay(
-                weekday: symbols[calendar.component(.weekday, from: day) - 1],
-                date: calendar.component(.day, from: day),
-                progress: tasksProgress(on: day),
-                isToday: calendar.isDateInToday(day)
-            )
-        }
     }
 
     var isShowingCurrentMonth: Bool {

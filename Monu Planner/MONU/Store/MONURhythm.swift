@@ -267,6 +267,12 @@ extension MONUStore {
 
     /// What leads the Today screen: this week's chosen focus, else the
     /// first open month goal, else a gentle default.
+    /// The focus chosen in last week's review, if any.
+    var currentWeekFocus: String? {
+        guard let focus = rhythm.weekFocus[MONURhythm.weekKey(Date())], !focus.isBlank else { return nil }
+        return focus
+    }
+
     var todayIntention: (label: String, text: String) {
         if let focus = rhythm.weekFocus[MONURhythm.weekKey(Date())], !focus.isBlank {
             return ("This week's focus", focus)
