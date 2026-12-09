@@ -16,6 +16,7 @@ struct TodayView: View {
     /// Today shows the three most important open tasks; the rest wait
     /// behind "Show all" so the day stays about today.
     @State private var showAllTasks = false
+    @State private var monthPage = MONUPageTurnState()
     private let focusTaskLimit = 3
 
     /// Resolves a day number in the displayed month to a concrete Date.
@@ -469,7 +470,16 @@ struct TodayView: View {
         VStack(spacing: 16) {
             VStack(spacing: 12) {
                 monthHeader
-                monthGrid
+                MONUPageStack(key: monthPageKey, state: monthPage) { monthGrid }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 24)
+                            .onEnded { value in
+                                guard abs(value.translation.width) > abs(value.translation.height),
+                                      abs(value.translation.width) > 50 else { return }
+                                turnMonth(by: value.translation.width < 0 ? 1 : -1)
+                            }
+                    )
             }
 
             let monthTasks = store.monthTasks
@@ -536,24 +546,26 @@ struct TodayView: View {
 
             if !store.isShowingCurrentMonth {
                 Button("Today") {
-                    withAnimation(.easeOut(duration: 0.2)) { store.showCurrentMonth() }
+                    MONUPageTurnState.turn($monthPage, forward: store.displayedMonth < Date()) {
+                        store.showCurrentMonth()
+                    }
                 }
                 .font(theme.sans(14, weight: .medium))
                 .foregroundStyle(theme.accentText)
                 .padding(.trailing, 6)
             }
 
-            monthArrow(.chevL, label: "Previous month") { store.changeMonth(by: -1) }
-            monthArrow(.chevR, label: "Next month") { store.changeMonth(by: 1) }
+            monthArrow(.chevL, label: "Previous month") { turnMonth(by: -1) }
+            monthArrow(.chevR, label: "Next month") { turnMonth(by: 1) }
         }
         .padding(.horizontal, 4)
-        .sensoryFeedback(.selection, trigger: store.monthYear * 100 + Calendar.current.component(.month, from: store.displayedMonth))
+        // The title changes at once; only the page below turns.
+        .transaction { $0.animation = nil }
+        .sensoryFeedback(.selection, trigger: monthPageKey)
     }
 
     private func monthArrow(_ icon: MONUIconName, label: String, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
-        } label: {
+        Button(action: action) {
             MONUIcon(icon, size: 17)
                 .foregroundStyle(theme.inkSecondary)
                 .frame(width: 34, height: 34)
@@ -601,17 +613,16 @@ struct TodayView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(theme.lineStrong, lineWidth: 1)
         }
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 24)
-                .onEnded { value in
-                    guard abs(value.translation.width) > abs(value.translation.height),
-                          abs(value.translation.width) > 50 else { return }
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        store.changeMonth(by: value.translation.width < 0 ? 1 : -1)
-                    }
-                }
-        )
+    }
+
+    private var monthPageKey: Int {
+        store.monthYear * 100 + Calendar.current.component(.month, from: store.displayedMonth)
+    }
+
+    private func turnMonth(by delta: Int) {
+        MONUPageTurnState.turn($monthPage, forward: delta > 0) {
+            store.changeMonth(by: delta)
+        }
     }
 
     @ViewBuilder

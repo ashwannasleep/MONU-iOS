@@ -728,8 +728,17 @@ struct MONUAddSheet: View {
 struct MONUDaySheet: View {
     @Environment(\.monuTheme) private var theme
     @ObservedObject var store: MONUStore
-    let date: Date
     let onClose: () -> Void
+
+    /// The day on the open page; the arrows and a sideways swipe turn it.
+    @State private var date: Date
+    @State private var pageTurn = MONUPageTurnState()
+
+    init(store: MONUStore, date: Date, onClose: @escaping () -> Void) {
+        self.store = store
+        self.onClose = onClose
+        _date = State(initialValue: date)
+    }
 
     @State private var newTask = ""
     @State private var hasTime = false
@@ -748,10 +757,16 @@ struct MONUDaySheet: View {
 
     var body: some View {
         MONUSheet(onClose: onClose) {
-            MONUSheetTitle(
-                eyebrow: dateLabel,
-                title: Calendar.current.isDateInToday(date) ? "Today" : "Plan this day"
-            )
+            HStack(alignment: .top, spacing: 0) {
+                MONUSheetTitle(
+                    eyebrow: dateLabel,
+                    title: Calendar.current.isDateInToday(date) ? "Today" : "Plan this day"
+                )
+                dayArrow(.chevL, label: "Previous day") { turnDay(by: -1) }
+                dayArrow(.chevR, label: "Next day") { turnDay(by: 1) }
+            }
+            .transaction { $0.animation = nil }
+            .sensoryFeedback(.selection, trigger: date)
 
             HStack(spacing: 10) {
                 MONUField(placeholder: "Add a task for this day…", text: $newTask, focused: $focused, onSubmit: save)
@@ -798,6 +813,41 @@ struct MONUDaySheet: View {
             }
             .padding(.bottom, 18)
 
+            MONUPageStack(key: Calendar.current.startOfDay(for: date), state: pageTurn) {
+                dayPage
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) * 1.5,
+                              abs(value.translation.width) > 60 else { return }
+                        turnDay(by: value.translation.width < 0 ? 1 : -1)
+                    }
+            )
+        }
+    }
+
+    private func dayArrow(_ icon: MONUIconName, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            MONUIcon(icon, size: 17)
+                .foregroundStyle(theme.inkSecondary)
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func turnDay(by delta: Int) {
+        guard let next = Calendar.current.date(byAdding: .day, value: delta, to: date) else { return }
+        MONUPageTurnState.turn($pageTurn, forward: delta > 0) { date = next }
+    }
+
+    /// The day's calendar events and tasks — the part that turns.
+    @ViewBuilder
+    private var dayPage: some View {
+        VStack(spacing: 0) {
             let dayEvents = store.events(on: date)
             if !dayEvents.isEmpty {
                 MONUEyebrow(text: "On your calendar")
@@ -893,6 +943,8 @@ struct MONUDaySheet: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: dayTasks.count)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
+        .background(theme.background)
     }
 
     private func save() {
