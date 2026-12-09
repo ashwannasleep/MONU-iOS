@@ -69,12 +69,20 @@ public protocol CalendarProvider: AnyObject {
 }
 
 // MARK: - Event dedupe helper
+// The same real-world event can arrive twice: once from EventKit (when the
+// user's Google account is added to iOS Calendar) and once from the Google
+// API directly. IDs differ, so we collapse on normalized title + start.
 private struct EventKey: Hashable {
     let title: String
-    let startTime: TimeInterval
+    let startMinute: Int
     init(from event: CalendarEvent) {
         self.title = event.title
-        self.startTime = event.start.timeIntervalSince1970
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        // Round to the minute: the EventKit copy and the Google-API copy of
+        // the same event routinely differ by a few seconds, which defeated
+        // an exact-timestamp match.
+        self.startMinute = Int((event.start.timeIntervalSince1970 / 60).rounded())
     }
 }
 
@@ -82,7 +90,14 @@ public extension Array where Element == CalendarEvent {
     func mergedDeduping() -> [CalendarEvent] {
         let grouped = Dictionary(grouping: self) { EventKey(from: $0) }
         return grouped.compactMap { _, group in
-            group.sorted(by: { $0.end > $1.end }).first
+            // Deterministic winner: prefer the Apple copy (the device's
+            // source of truth), then the longer event.
+            group.sorted { lhs, rhs in
+                if lhs.provider != rhs.provider {
+                    return lhs.provider == .apple
+                }
+                return lhs.end > rhs.end
+            }.first
         }
     }
 }

@@ -4,7 +4,11 @@ import EventKit
 @MainActor
 final class EventKitProvider: @preconcurrency CalendarProvider, ObservableObject {
     let eventStore = EKEventStore()
+    /// Every event calendar — read-only ones (holidays, birthdays,
+    /// subscriptions, shared calendars) included — for showing events.
     private(set) var calendars: [EKCalendar] = []
+    /// Calendars MONU may add events to.
+    private var writableCalendars: [EKCalendar] { calendars.filter(\.allowsContentModifications) }
     
     var source: Source { .apple }
     @Published private(set) var isConnected: Bool = false
@@ -41,10 +45,12 @@ final class EventKitProvider: @preconcurrency CalendarProvider, ObservableObject
     }
     
     private func setupCalendars() async {
-        calendars = eventStore.calendars(for: .event).filter { $0.allowsContentModifications }
-        isConnected = !calendars.isEmpty
-        
-        print("EventKit: Found \(calendars.count) writable calendars")
+        calendars = eventStore.calendars(for: .event)
+        // Access granted is what counts — a device with only read-only
+        // calendars should still show their events.
+        isConnected = true
+
+        print("EventKit: Found \(calendars.count) calendars (\(writableCalendars.count) writable)")
         for calendar in calendars {
             print("Calendar: \(calendar.title) - Source: \(calendar.source.title)")
         }
@@ -56,7 +62,7 @@ final class EventKitProvider: @preconcurrency CalendarProvider, ObservableObject
     }
     
     func fetchEvents(from start: Date, to end: Date) async throws -> [CalendarEvent] {
-        guard isConnected && !calendars.isEmpty else {
+        guard isConnected, !calendars.isEmpty else {
             print("EventKit: Not connected or no calendars available")
             return []
         }
@@ -88,7 +94,7 @@ final class EventKitProvider: @preconcurrency CalendarProvider, ObservableObject
             throw CalendarError.notConnected
         }
         
-        guard let defaultCalendar = eventStore.defaultCalendarForNewEvents ?? calendars.first else {
+        guard let defaultCalendar = eventStore.defaultCalendarForNewEvents ?? writableCalendars.first else {
             throw CalendarError.noCalendarAvailable
         }
         
@@ -103,6 +109,28 @@ final class EventKitProvider: @preconcurrency CalendarProvider, ObservableObject
         print("EventKit: Successfully added event '\(event.title)' to calendar '\(defaultCalendar.title)'")
     }
     
+    /// Like `add`, but hands back the system identifier so the caller can
+    /// find and remove the event later (plain `add` discards it).
+    func addReturningIdentifier(_ event: CalendarEvent) async throws -> String? {
+        guard isConnected else {
+            throw CalendarError.notConnected
+        }
+
+        guard let defaultCalendar = eventStore.defaultCalendarForNewEvents ?? writableCalendars.first else {
+            throw CalendarError.noCalendarAvailable
+        }
+
+        let ekEvent = EKEvent(eventStore: eventStore)
+        ekEvent.calendar = defaultCalendar
+        ekEvent.title = event.title
+        ekEvent.startDate = event.start
+        ekEvent.endDate = event.end
+        ekEvent.isAllDay = event.isAllDay
+
+        try eventStore.save(ekEvent, span: .thisEvent)
+        return ekEvent.eventIdentifier
+    }
+
     func update(_ event: CalendarEvent) async throws {
         guard isConnected else {
             throw CalendarError.notConnected

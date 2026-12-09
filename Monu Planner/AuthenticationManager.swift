@@ -1,6 +1,6 @@
 import Foundation
 import Amplify
-import GoogleSignIn
+import AWSCognitoAuthPlugin
 
 final class AuthenticationManager: ObservableObject {
     // MARK: - Published state
@@ -10,24 +10,35 @@ final class AuthenticationManager: ObservableObject {
     @Published var errorMessage = ""
     @Published var displayName: String? = nil
     @Published var userEmail: String? = nil
-    @Published var isSigningOut = false   // NEW
+    @Published var isSigningOut = false
+    /// The session ended without the user signing out (the refresh token
+    /// was revoked or expired). The sign-in page says so.
+    @Published var sessionEnded = false
 
-    // Reference to calendar sync manager for user isolation
-    private var calendarSyncManager: CalendarSyncManager?
+    private var sessionWatch: UnsubscribeToken?
+    private var isEndingSession = false
+    /// The account whose session ended, so its local data is kept only if
+    /// the same account signs back in.
+    private static let endedSessionUserKey = "monu_ended_session_user"
 
-    // MARK: - Setup
-    func setCalendarSyncManager(_ manager: CalendarSyncManager) async {
-        calendarSyncManager = manager
+    init() {
+        #if DEBUG
+        // Shows the sign-in page as it looks after a session ended.
+        sessionEnded = ProcessInfo.processInfo.arguments.contains("-monuSessionEnded")
+        #endif
     }
 
     // MARK: - Session / status
     func checkAuthenticationStatus() async {
         print("🔍 Checking authentication status...")
+        await MainActor.run { watchForExpiredSession() }
         do {
             let session = try await Amplify.Auth.fetchAuthSession()
             print("Session fetched, isSignedIn: \(session.isSignedIn)")
 
-            if session.isSignedIn {
+            if Self.isExpired(session) {
+                await endExpiredSession()
+            } else if session.isSignedIn {
                 let user = try await Amplify.Auth.getCurrentUser()
                 print("Current Amplify user: \(user.username)")
 
@@ -48,17 +59,7 @@ final class AuthenticationManager: ObservableObject {
                     self.displayName = storedName
                 }
 
-                // Set current app user for Google Calendar isolation
-                if let email = UserDefaults.standard.string(forKey: "user_email") {
-                    await self.calendarSyncManager?.setCurrentAppUser(email)
-                }
             } else {
-                // No valid session — ensure Google is signed out too
-                if GIDSignIn.sharedInstance.currentUser != nil {
-                    print("🔄 No Amplify session but Google user exists, signing out from Google…")
-                    GIDSignIn.sharedInstance.signOut()
-                }
-
                 await MainActor.run {
                     self.isAuthenticated = false
                     self.currentUser = nil
@@ -66,61 +67,85 @@ final class AuthenticationManager: ObservableObject {
                 }
             }
         } catch {
-            print("Auth check failed:", error)
+            // A thrown error here is usually transient (offline launch, slow
+            // network): keep the stored session instead of forcing a
+            // sign-out. A dead session is caught above by isExpired.
+            print("Auth check failed (leaving session untouched):", error)
             await MainActor.run {
-                self.isAuthenticated = false
                 self.errorMessage = error.localizedDescription
                 self.hasError = true
             }
         }
     }
 
-    func restoreSession() async {
-        print("🔄 Attempting to restore session...")
-        do {
-            let session = try await Amplify.Auth.fetchAuthSession()
-            if session.isSignedIn {
-                let user = try await Amplify.Auth.getCurrentUser()
-                let storedName = UserDefaults.standard.string(forKey: "monu_name")
+    // MARK: - Expired session
 
-                if user.username.contains("@") {
-                    UserDefaults.standard.set(user.username, forKey: "user_email")
-                    print("📧 Stored email from username: \(user.username)")
-                }
-                await fetchAndStoreEmail()
+    /// Amplify keeps reporting isSignedIn after the refresh token stops
+    /// working, with the tokens failing as .sessionExpired. Every request
+    /// then fails. Offline is a different error, so it does not count.
+    static func isExpired(_ session: AuthSession) -> Bool {
+        guard session.isSignedIn,
+              let cognito = session as? AWSAuthCognitoSession,
+              case .failure(let error) = cognito.getCognitoTokens(),
+              case .sessionExpired = error else { return false }
+        return true
+    }
 
-                await MainActor.run {
-                    self.isAuthenticated = true
-                    self.currentUser = user
-                    self.displayName = storedName
-                    print("✅ Session restored successfully")
-                }
-
-                if let email = UserDefaults.standard.string(forKey: "user_email") {
-                    await self.calendarSyncManager?.setCurrentAppUser(email)
-                }
-            } else {
-                await MainActor.run {
-                    self.isAuthenticated = false
-                    print("❌ No valid session to restore")
-                }
-            }
-        } catch {
-            print("❌ Session restoration failed: \(error)")
-            await MainActor.run {
-                self.isAuthenticated = false
+    /// Amplify announces an expired session on the Hub whenever a session
+    /// fetch finds one, including the fetch behind every API request, so
+    /// this catches it in the middle of use too.
+    @MainActor
+    private func watchForExpiredSession() {
+        guard sessionWatch == nil else { return }
+        sessionWatch = Amplify.Hub.listen(
+            to: .auth,
+            eventName: HubPayload.EventName.Auth.sessionExpired
+        ) { [weak self] _ in
+            Task {
+                guard let self,
+                      let session = try? await Amplify.Auth.fetchAuthSession(),
+                      Self.isExpired(session) else { return }
+                await self.endExpiredSession()
             }
         }
     }
 
-    func saveDisplayName(_ name: String) {
-        UserDefaults.standard.set(name, forKey: "monu_name")
-        displayName = name
+    /// Back to the sign-in page with a note. Only this device's dead tokens
+    /// are cleared; the account's local data stays for when it signs back in.
+    func endExpiredSession() async {
+        let shouldRun = await MainActor.run { () -> Bool in
+            guard !isEndingSession else { return false }
+            isEndingSession = true
+            isSigningOut = true
+            return true
+        }
+        guard shouldRun else { return }
+
+        if let user = try? await Amplify.Auth.getCurrentUser() {
+            UserDefaults.standard.set(user.userId, forKey: Self.endedSessionUserKey)
+        }
+        _ = await Amplify.Auth.signOut()
+        print("🔒 Session expired; signed out on this device")
+
+        await MainActor.run {
+            isAuthenticated = false
+            currentUser = nil
+            sessionEnded = true
+            isSigningOut = false
+            isEndingSession = false
+        }
     }
 
-    func clearError() {
-        hasError = false
-        errorMessage = ""
+    /// Call on every entry into the app. If a different account signs in
+    /// after a session ended, the previous account's local data goes first.
+    static func releaseEndedSessionData() async {
+        let defaults = UserDefaults.standard
+        guard let previous = defaults.string(forKey: endedSessionUserKey),
+              let user = try? await Amplify.Auth.getCurrentUser() else { return }
+        defaults.removeObject(forKey: endedSessionUserKey)
+        if user.userId != previous {
+            await MainActor.run { MONUStore.clearLocalAccountData() }
+        }
     }
 
     // MARK: - Helpers
@@ -137,44 +162,34 @@ final class AuthenticationManager: ObservableObject {
         }
     }
 
-    // MARK: - Sign out (complete)
-    /// Fully signs out: Google -> Cognito (server + local tokens) -> clear app state
-    func signOut(navigationManager: NavigationContainer.NavigationManager? = nil) async {
+    // MARK: - Sign out
+    /// Signs out of this device only: revokes this device's refresh token
+    /// and clears local account data. Other devices stay signed in.
+    func signOut() async {
         await MainActor.run { isSigningOut = true }
-        do {
-            // 1) Google sign-out (safe if not signed in)
-            GIDSignIn.sharedInstance.signOut()
-            print("🚪 Signed out from Google")
-
-            // 2) Cognito sign-out with revoke + invalidate
-            try await Amplify.Auth.signOut(
-                options: .init(globalSignOut: true)
-            )
-            print("🚪 Amplify global sign-out + invalidate tokens succeeded")
-
-            // 3) Clear calendar isolation
-            await self.calendarSyncManager?.setCurrentAppUser(nil)
-
-            // 4) Verify SDK state and clear local data
-            let session = try await Amplify.Auth.fetchAuthSession()
-            await MainActor.run {
-                self.isAuthenticated = session.isSignedIn
-                self.currentUser = nil
-                self.displayName = nil
-                self.userEmail = nil
-                UserDefaults.standard.removeObject(forKey: "monu_name")
-                UserDefaults.standard.removeObject(forKey: "user_email")
-                print(self.isAuthenticated ? "⚠️ SDK still says signed in" : "✅ Fully signed out")
-            }
-        } catch {
+        let result = await Amplify.Auth.signOut()
+        if let cognito = result as? AWSCognitoSignOutResult, case .failed(let error) = cognito {
+            // Nothing was cleared, so the session is still live.
             print("Sign out error: \(error)")
             await MainActor.run {
-                self.errorMessage = "Failed to sign out: \(error.localizedDescription)"
+                self.errorMessage = "Couldn't sign out: \(error.localizedDescription)"
                 self.hasError = true
-                self.isAuthenticated = false // fall back to logged-out UI
+                self.isSigningOut = false
             }
+            return
         }
-        await MainActor.run { isSigningOut = false }
+        // .complete, or .partial (a server step failed, e.g. offline): the
+        // tokens on this device are gone either way.
+        UserDefaults.standard.removeObject(forKey: Self.endedSessionUserKey)
+        await MainActor.run {
+            self.isAuthenticated = false
+            self.currentUser = nil
+            self.displayName = nil
+            self.userEmail = nil
+            self.sessionEnded = false
+            MONUStore.clearLocalAccountData()
+            self.isSigningOut = false
+        }
     }
 }
 

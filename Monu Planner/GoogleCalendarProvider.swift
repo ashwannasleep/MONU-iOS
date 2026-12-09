@@ -21,7 +21,9 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
 
     // Initial restore gate
     private var didFinishInitialRestore = false
-    private var initContinuation: CheckedContinuation<Void, Never>?
+    /// Everyone waiting for the initial restore. A single slot meant a
+    /// second concurrent refresh overwrote the first, which then waited forever.
+    private var initWaiters: [CheckedContinuation<Void, Never>] = []
 
     // MARK: - Init
     override init() {
@@ -31,8 +33,9 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
             await restorePreviousSignIn()    // 2) silently restore
             await reflectCurrentUserState()  // 3) update flags from currentUser
             didFinishInitialRestore = true
-            initContinuation?.resume()
-            initContinuation = nil
+            let waiters = initWaiters
+            initWaiters.removeAll()
+            waiters.forEach { $0.resume() }
         }
     }
 
@@ -40,7 +43,7 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
     func waitForInitialRestore() async {
         if didFinishInitialRestore { return }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            self.initContinuation = cont
+            self.initWaiters.append(cont)
         }
     }
 
@@ -110,21 +113,6 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         isConnected = false
     }
 
-    @discardableResult
-    func forceRefreshCache() async throws -> Bool {
-        if let user = GIDSignIn.sharedInstance.currentUser {
-            try await user.refreshTokensIfNeeded()
-            accessToken = user.accessToken.tokenString
-            isConnected = user.grantedScopes?.contains(calendarScope) ?? false
-            return true
-        }
-        // Try restore; if not, fall back to auth
-        await restorePreviousSignIn()
-        if isConnected { return true }
-        try await requestAuthorization()
-        return isConnected
-    }
-
     // MARK: - Fetch / CRUD
     func fetchEvents(from start: Date, to end: Date) async throws -> [CalendarEvent] {
         guard isConnected else { throw CalendarError.notConnected }
@@ -139,10 +127,6 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         return decoded.items
             .compactMap { self.mapToCalendarEvent($0) }
             .sorted { $0.start < $1.start }
-    }
-
-    func fetchEventsForDateRange(from start: Date, to end: Date) async throws -> [CalendarEvent] {
-        try await fetchEvents(from: start, to: end)
     }
 
     func add(_ event: CalendarEvent) async throws {
@@ -355,12 +339,15 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         }
     }
 
-    /// yyyy-MM-dd in UTC for all-day values (Google uses exclusive end for all-day)
-    private let ymdUTC: DateFormatter = {
+    /// yyyy-MM-dd for all-day values (Google uses exclusive end for all-day).
+    /// Parsed in the LOCAL timezone: "2026-07-29" means July 29 wherever the
+    /// user is — parsing it as UTC shifted all-day events a day early for
+    /// anyone west of Greenwich.
+    private let ymdLocal: DateFormatter = {
         let df = DateFormatter()
         df.calendar = Calendar(identifier: .gregorian)
         df.locale = Locale(identifier: "en_US_POSIX")
-        df.timeZone = TimeZone(secondsFromGMT: 0)
+        df.timeZone = .current
         df.dateFormat = "yyyy-MM-dd"
         return df
     }()
@@ -411,7 +398,7 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         if let dt = d.dateTime, let parsed = RFC3339.parse(dt) {
             return (parsed, false)
         }
-        if let day = d.date, let parsed = ymdUTC.date(from: day) {
+        if let day = d.date, let parsed = ymdLocal.date(from: day) {
             return (parsed, true)
         }
         return nil
@@ -419,8 +406,8 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
 
     private func makeEventBody(from ev: CalendarEvent) throws -> [String: Any] {
         if ev.isAllDay {
-            let startDay = ymdUTC.string(from: ev.start)
-            let endDay   = ymdUTC.string(from: ev.end) // exclusive end (next day) expected
+            let startDay = ymdLocal.string(from: ev.start)
+            let endDay   = ymdLocal.string(from: ev.end) // exclusive end (next day) expected
             return [
                 "summary": ev.title,
                 "start": ["date": startDay],

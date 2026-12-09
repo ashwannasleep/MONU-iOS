@@ -2,9 +2,11 @@ import SwiftUI
 import Amplify
 import AWSCognitoAuthPlugin
 
+/// Sign in, create an account, verify the email code, or reset a password,
+/// on one paper sheet.
 struct AuthModal: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var themeManager: ThemeManager
+    @Environment(\.monuTheme) private var theme
 
     @State private var mode: AuthMode
     @State private var email = ""
@@ -20,12 +22,14 @@ struct AuthModal: View {
     let onSignUp: (String, String, String) -> Void
     let onClose: () -> Void
 
-    enum AuthMode: String, CaseIterable {
-        case signIn = "Sign In"
-        case signUp = "Sign Up"
-        case verification = "Verify Account"
-        case forgotPassword = "Forgot Password"
-        case resetPassword = "Reset Password"
+    enum AuthMode: String, CaseIterable, Identifiable {
+        var id: String { rawValue }
+
+        case signIn = "Sign in"
+        case signUp = "Create an account"
+        case verification = "Check your email"
+        case forgotPassword = "Reset password"
+        case resetPassword = "New password"
     }
 
     init(
@@ -41,155 +45,165 @@ struct AuthModal: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.2)
-                .ignoresSafeArea()
-                .onTapGesture { dismiss(); onClose() }
-
-            modalContent
-                .background(themeManager.colorScheme == .dark
-                            ? Color(red: 0.18, green: 0.18, blue: 0.18)
-                            : Color(red: 0.97, green: 0.96, blue: 0.94))
-                .cornerRadius(32)
-                .shadow(color: Color.black.opacity(0.1), radius: 25, x: 0, y: 25)
-                .padding(.horizontal, 16)
-                .animation(.easeOut(duration: 0.25), value: mode)
-        }
-        .onChange(of: mode) { _ in message = "" }
-    }
-
-    private var modalContent: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
+                if mode == .forgotPassword || mode == .resetPassword {
+                    Button("Back") { mode = .signIn }
+                        .font(theme.sans(16))
+                        .foregroundStyle(theme.inkSecondary)
+                }
                 Spacer()
-                Button("×") { dismiss(); onClose() }
-                    .font(.title2)
-                    .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.27, green: 0.27, blue: 0.27))
-                    .padding(.top, 12)
-                    .padding(.trailing, 12)
+                Button("Cancel") { dismiss(); onClose() }
+                    .font(theme.sans(16))
+                    .foregroundStyle(theme.inkSecondary)
             }
+            .frame(height: 44)
+            .padding(.bottom, 18)
 
             Text(mode.rawValue)
-                .font(.custom("Georgia", size: 20))
-                .fontWeight(.semibold)
-                .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.18, green: 0.18, blue: 0.18))
-                .padding(.bottom, 20)
-                .padding(.top, -4)
+                .font(theme.serif(30, weight: .semibold))
+                .foregroundStyle(theme.ink)
 
-            VStack(spacing: 12) {
-                formContent
-
-                if shouldShowSubmitButton {
-                    AuthButton(title: submitButtonTitle, loading: loading, action: handleSubmit)
-                        .opacity(isSubmitDisabled ? 0.6 : 1)
-                        .disabled(loading || isSubmitDisabled)
-                        .padding(.top, 4)
-                }
-
-                VStack(spacing: 6) {
-                    if mode == .signIn {
-                        Button("Forgot Password?") {
-                            resetAll()
-                            mode = .forgotPassword
-                        }
-                        .authLinkStyle()
-                    }
-
-                    HStack {
-                        Text(mode == .signIn ? "Don't have an account?" : "Already have an account?")
-                            .font(.custom("Georgia", size: 14))
-                            .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.23, green: 0.23, blue: 0.23))
-
-                        Button(mode == .signIn ? "Sign Up" : "Sign In") {
-                            resetAll()
-                            mode = (mode == .signIn ? .signUp : .signIn)
-                        }
-                        .authLinkStyle()
-                    }
-                }
-                .padding(.top, 8)
-
-                if !message.isEmpty {
-                    Text(message)
-                        .font(.custom("Georgia", size: 13))
-                        .foregroundColor(message.contains("successfully") || message.contains("sent") ? .green : .red)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 4)
-                        .padding(.horizontal, 8)
-                }
+            if let subtitle {
+                Text(subtitle)
+                    .font(theme.sans(15))
+                    .foregroundStyle(theme.inkSecondary)
+                    .lineSpacing(3)
+                    .padding(.top, 8)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+
+            formContent
+                .padding(.top, 26)
+
+            if !message.isEmpty {
+                Text(message)
+                    .font(theme.sans(14))
+                    .foregroundStyle(isSuccessMessage ? theme.accentText : MONUTaskPriority.high.color)
+                    .lineSpacing(2)
+                    .padding(.top, 14)
+            }
+
+            primaryButton
+                .padding(.top, 26)
+
+            links
+                .padding(.top, 16)
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: 360)
-        .frame(minWidth: 280)
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.background.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+        .animation(.easeOut(duration: 0.2), value: mode)
+        .animation(.easeOut(duration: 0.2), value: message)
+        .onChange(of: mode) { _, _ in message = "" }
+    }
+
+    private var subtitle: String? {
+        switch mode {
+        case .signIn, .signUp: nil
+        case .verification: "Enter the code we sent to \(emailTrimmed)."
+        case .forgotPassword: "We'll email you a code to reset it."
+        case .resetPassword: "Enter the code from your email and a new password."
+        }
+    }
+
+    private var isSuccessMessage: Bool {
+        message.contains("successfully") || message.contains("sent") || message.contains("verified") || message.contains("created")
     }
 
     @ViewBuilder
     private var formContent: some View {
-        VStack(spacing: 12) {
-            if mode == .signUp {
-                AuthTextField(placeholder: "Name", text: $fullName, keyboardType: .default)
-            }
-            if mode != .resetPassword {
-                AuthTextField(placeholder: "Email", text: $email, keyboardType: .emailAddress)
-            }
-            if mode == .signIn || mode == .signUp {
-                AuthTextField(placeholder: "Password", text: $password, isSecure: true)
-            }
-            if mode == .forgotPassword {
-                Text("We'll send a reset code to your email.")
-                    .font(.custom("Georgia", size: 14))
-                    .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.23, green: 0.23, blue: 0.23))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-
-                AuthButton(
-                    title: loading ? "Sending…" : "Send Code",
-                    loading: loading,
-                    action: handleSendCode
-                )
-                .disabled(loading || emailTrimmed.isEmpty)
-                .opacity((loading || emailTrimmed.isEmpty) ? 0.6 : 1)
-            }
-            if mode == .resetPassword {
-                Text("Enter the code sent to \(email) and your new password:")
-                    .font(.custom("Georgia", size: 14))
-                    .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.23, green: 0.23, blue: 0.23))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-
-                AuthTextField(placeholder: "Reset Code", text: $resetCode, keyboardType: .default)
-                AuthTextField(placeholder: "New Password", text: $newPassword, isSecure: true)
-            }
-            if mode == .verification {
-                Text("We've sent a verification code to **\(email)**. Please enter it:")
-                    .font(.custom("Georgia", size: 14))
-                    .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.23, green: 0.23, blue: 0.23))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-
-                AuthTextField(placeholder: "Verification Code", text: $verificationCode, keyboardType: .numberPad)
+        VStack(spacing: 6) {
+            switch mode {
+            case .signIn:
+                AuthField(label: "Email", text: $email, kind: .email, onSubmit: submitIfReady)
+                AuthField(label: "Password", text: $password, kind: .password, onSubmit: submitIfReady)
+            case .signUp:
+                AuthField(label: "Name", text: $fullName, kind: .name, onSubmit: submitIfReady)
+                AuthField(label: "Email", text: $email, kind: .email, onSubmit: submitIfReady)
+                AuthField(label: "Password", text: $password, kind: .newPassword, onSubmit: submitIfReady)
+            case .verification:
+                AuthField(label: "Code", text: $verificationCode, kind: .code, onSubmit: submitIfReady)
+            case .forgotPassword:
+                AuthField(label: "Email", text: $email, kind: .email, onSubmit: submitIfReady)
+            case .resetPassword:
+                AuthField(label: "Code", text: $resetCode, kind: .code, onSubmit: submitIfReady)
+                AuthField(label: "New password", text: $newPassword, kind: .newPassword, onSubmit: submitIfReady)
             }
         }
     }
 
-    // MARK: - Computed
-    private var shouldShowSubmitButton: Bool {
-        mode == .signIn || mode == .signUp || mode == .resetPassword || mode == .verification
+    private var primaryButton: some View {
+        Button(action: submitIfReady) {
+            ZStack {
+                if loading {
+                    ProgressView().tint(theme.background)
+                } else {
+                    Text(submitButtonTitle)
+                        .font(theme.sans(16.5, weight: .semibold))
+                }
+            }
+            .foregroundStyle(theme.background)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(theme.ink)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(isSubmitDisabled && !loading ? 0.35 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(loading || isSubmitDisabled)
     }
 
+    @ViewBuilder
+    private var links: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if mode == .signIn {
+                linkButton("Forgot password?") {
+                    password = ""
+                    mode = .forgotPassword
+                }
+            }
+            if mode == .signIn || mode == .signUp {
+                HStack(spacing: 5) {
+                    Text(mode == .signIn ? "New to MONU?" : "Already have an account?")
+                        .font(theme.sans(15))
+                        .foregroundStyle(theme.inkSecondary)
+                    linkButton(mode == .signIn ? "Create an account" : "Sign in") {
+                        password = ""
+                        mode = (mode == .signIn ? .signUp : .signIn)
+                    }
+                }
+            }
+        }
+    }
+
+    private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(theme.sans(15, weight: .semibold))
+            .foregroundStyle(theme.ink)
+            .buttonStyle(.plain)
+    }
+
+    private func submitIfReady() {
+        guard !loading, !isSubmitDisabled else { return }
+        if mode == .forgotPassword {
+            handleSendCode()
+        } else {
+            handleSubmit()
+        }
+    }
+
+    // MARK: - Computed
+
     private var submitButtonTitle: String {
-        if loading { return "Please wait…" }
         switch mode {
-        case .signIn: return "Sign In"
-        case .signUp: return "Sign Up"
+        case .signIn: return "Sign in"
+        case .signUp: return "Create account"
         case .verification: return "Verify"
-        case .resetPassword: return "Reset Password"
-        case .forgotPassword: return ""
+        case .forgotPassword: return "Send code"
+        case .resetPassword: return "Save password"
         }
     }
 
@@ -206,15 +220,11 @@ struct AuthModal: View {
                 || resetCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || newPassword.isEmpty
         case .forgotPassword:
-            return true
+            return emailTrimmed.isEmpty
         }
     }
 
     private var emailTrimmed: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func resetAll() {
-        email = ""; password = ""; fullName = ""; resetCode = ""; newPassword = ""; verificationCode = ""; message = ""
-    }
 
     // MARK: - Actions
     private func handleSendCode() {
@@ -249,9 +259,13 @@ struct AuthModal: View {
         do {
             switch mode {
             case .signIn:
-                // Check if already signed in to avoid invalid state error
+                // Check if already signed in to avoid invalid state error.
+                // An expired session still counts as signed in: clear its
+                // dead tokens and sign in fresh.
                 let currentSession = try await Amplify.Auth.fetchAuthSession()
-                if currentSession.isSignedIn {
+                if AuthenticationManager.isExpired(currentSession) {
+                    _ = await Amplify.Auth.signOut()
+                } else if currentSession.isSignedIn {
                     await MainActor.run {
                         loading = false
                         message = "You are already signed in. Please refresh the app."
@@ -406,109 +420,71 @@ struct AuthModal: View {
     }
 }
 
-// MARK: - Auth Text Field
-struct AuthTextField: View {
-    let placeholder: String
+// MARK: - Field
+
+/// A label above an underlined field, like a line on a form.
+private struct AuthField: View {
+    enum Kind { case name, email, password, newPassword, code }
+
+    @Environment(\.monuTheme) private var theme
+    let label: String
     @Binding var text: String
-    var keyboardType: AuthKeyboardType = .default
-    var isSecure: Bool = false
-
-    enum AuthKeyboardType { case `default`, emailAddress, numberPad }
-
-    @EnvironmentObject var themeManager: ThemeManager
+    let kind: Kind
+    var onSubmit: () -> Void = {}
+    @FocusState private var focused: Bool
 
     var body: some View {
-        textFieldView
-            .font(.custom("Georgia", size: 15))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(themeManager.colorScheme == .dark ? Color(red: 0.18, green: 0.18, blue: 0.18) : Color.white)
-            .cornerRadius(20)
-            .overlay(
-                RoundedRectangle(cornerRadius: 20)
-                    .stroke(Color(red: 0.84, green: 0.83, blue: 0.8), lineWidth: 2)
-            )
-            .shadow(color: .black.opacity(0.04), radius: 2, x: 0, y: 2)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(theme.sans(13, weight: .medium))
+                .foregroundStyle(theme.inkSecondary)
+
+            field
+                .font(theme.sans(17))
+                .foregroundStyle(theme.ink)
+                .focused($focused)
+                .onSubmit(onSubmit)
+                .padding(.vertical, 8)
+
+            Rectangle()
+                .fill(focused ? theme.ink : theme.lineStrong)
+                .frame(height: focused ? 1.5 : 1)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
     }
 
     @ViewBuilder
-    private var textFieldView: some View {
-        if isSecure {
-            SecureField(placeholder, text: $text).disableAutocorrection(true)
-        } else {
-            TextField(placeholder, text: $text)
-                .disableAutocorrection(true)
-            #if canImport(UIKit)
-                .keyboardType(uiKeyboardType)
-            #endif
+    private var field: some View {
+        switch kind {
+        case .password, .newPassword:
+            SecureField("", text: $text)
+                .textContentType(kind == .password ? .password : .newPassword)
+        case .email:
+            TextField("", text: $text)
+                .textContentType(.emailAddress)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        case .code:
+            TextField("", text: $text)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.numberPad)
+        case .name:
+            TextField("", text: $text)
+                .textContentType(.name)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
         }
     }
-
-    #if canImport(UIKit)
-    private var uiKeyboardType: UIKeyboardType {
-        switch keyboardType {
-        case .default: return .default
-        case .emailAddress: return .emailAddress
-        case .numberPad: return .numberPad
-        }
-    }
-    #endif
 }
 
-// MARK: - Auth Button
-struct AuthButton: View {
-    let title: String
-    let loading: Bool
-    let action: () -> Void
-    @EnvironmentObject var themeManager: ThemeManager
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.custom("Georgia", size: 15))
-                .fontWeight(.semibold)
-                .foregroundColor(themeManager.colorScheme == .dark ? .white : Color(red: 0.1, green: 0.1, blue: 0.1))
-                .frame(maxWidth: 180)
-                .frame(minHeight: 40)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-                .background(Color(red: 0.78, green: 0.75, blue: 0.7))
-                .cornerRadius(20)
-        }
-        .disabled(loading)
-        .opacity(loading ? 0.7 : 1.0)
-        .buttonStyle(AuthButtonStyle())
-    }
-}
-
-struct AuthButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-            .opacity(configuration.isPressed ? 0.8 : 1.0)
-            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
-    }
-}
-
-// MARK: - Link Style
-extension Button {
-    func authLinkStyle() -> some View {
-        self
-            .font(.custom("Georgia", size: 14))
-            .fontWeight(.medium)
-            .foregroundColor(Color(red: 0.23, green: 0.23, blue: 0.23))
-            .underline()
-    }
-}
-
-// MARK: - Preview
 #Preview {
     AuthModal(
         initialMode: .signIn,
-        onSignIn: { email, _ in print("Sign in: \(email)") },
-        onSignUp: { email, _, name in print("Sign up: \(email), \(name)") },
-        onClose: { print("Modal closed") }
+        onSignIn: { _, _ in },
+        onSignUp: { _, _, _ in },
+        onClose: {}
     )
-    .environmentObject(ThemeManager.shared)
 }
-
