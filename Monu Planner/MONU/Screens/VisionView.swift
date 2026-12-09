@@ -6,6 +6,7 @@ struct VisionView: View {
     var onAddDream: () -> Void = {}
     var onAddHabit: (String) -> Void = { _ in }
     var onEditVision: () -> Void = {}
+    var onRhythm: (MONURhythmPrompt) -> Void = { _ in }
     var onEditDream: (MONUDream) -> Void = { _ in }
     var onEditHabit: (MONUDreamHabit) -> Void = { _ in }
     @State private var openDreamID: String?
@@ -26,6 +27,9 @@ struct VisionView: View {
 
                 visionCard
                     .padding(.bottom, 22)
+
+                rhythmSection
+                    .padding(.bottom, 24)
 
                 dreamsHeader
                     .padding(.bottom, 12)
@@ -65,6 +69,63 @@ struct VisionView: View {
                 openDreamID = store.dreams.first?.id
             }
         }
+    }
+
+    // MARK: - Planning rhythm
+
+    private var rhythmSection: some View {
+        let goals = store.currentMonthGoals
+        let reviewed = store.rhythm.weekReviews[MONURhythm.weekKey(MONURhythm.reviewWeekStart())] != nil
+        let year = Calendar.current.component(.year, from: Date())
+        return VStack(alignment: .leading, spacing: 0) {
+            MONURowHead(title: "Your rhythm", hint: "Year → month → week → day")
+            MONUCard(padding: 4) {
+                if !store.rhythm.setupDone {
+                    rhythmRow(.compass, "Set up your year", "Vision, dreams, a habit, month goals") { onRhythm(.setup) }
+                    rowDivider
+                }
+                rhythmRow(
+                    .today,
+                    "\(MONURhythm.monthName(Date())) goals",
+                    goals.isEmpty ? "Not set yet" : "\(goals.filter(\.done).count) of \(goals.count) done"
+                ) { onRhythm(.monthGoals) }
+                rowDivider
+                rhythmRow(
+                    .repeatIcon,
+                    "Weekly review",
+                    reviewed ? "Done for \(MONURhythm.weekRangeLabel(MONURhythm.reviewWeekStart()))" : "Best on Sunday · 5 min"
+                ) { onRhythm(.weeklyReview) }
+                rowDivider
+                rhythmRow(.spark, "\(String(year)) so far", "Your year, month by month") { onRhythm(.yearRecap(year: year)) }
+            }
+        }
+    }
+
+    private var rowDivider: some View {
+        Rectangle().fill(theme.line).frame(height: 1).padding(.leading, 62)
+    }
+
+    private func rhythmRow(_ icon: MONUIconName, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                MONUIconChip(icon: icon, tone: theme.accentText, size: 36, iconSize: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(theme.sans(15.5, weight: .semibold))
+                        .foregroundStyle(theme.ink)
+                    Text(subtitle)
+                        .font(theme.sans(13))
+                        .foregroundStyle(theme.inkSecondary)
+                }
+                Spacer()
+                MONUIcon(.chevR, size: 16)
+                    .foregroundStyle(theme.inkTertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var header: some View {

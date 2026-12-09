@@ -52,14 +52,20 @@ private struct MONUField: View {
     let placeholder: String
     @Binding var text: String
     var focused: FocusState<Bool>.Binding?
+    /// When set, the field is single-line and Return calls this instead of
+    /// inserting a newline.
+    var onSubmit: (() -> Void)?
 
     var body: some View {
         Group {
-            if let focused {
-                TextField(placeholder, text: $text, axis: .vertical)
-                    .focused(focused)
+            if let onSubmit {
+                TextField(placeholder, text: $text)
+                    .submitLabel(.done)
+                    .onSubmit(onSubmit)
+                    .focusedIfPresent(focused)
             } else {
                 TextField(placeholder, text: $text, axis: .vertical)
+                    .focusedIfPresent(focused)
             }
         }
         .font(theme.sans(16.5))
@@ -72,27 +78,6 @@ private struct MONUField: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(theme.line, lineWidth: 1)
         }
-    }
-}
-
-private struct MONUPrimaryButton: View {
-    @Environment(\.monuTheme) private var theme
-    let title: String
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(theme.sans(16, weight: .bold))
-                .foregroundStyle(enabled ? theme.accentInk : theme.inkTertiary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(enabled ? theme.accentColor : theme.line.opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 }
 
@@ -111,7 +96,7 @@ struct MONUCaptureSheet: View {
         MONUSheet(onClose: onClose) {
             MONUSheetTitle(eyebrow: "Quick capture", title: "What's on your mind?")
 
-            MONUField(placeholder: "Jot it down before it floats away…", text: $text, focused: $focused)
+            MONUField(placeholder: "Jot it down before it floats away…", text: $text, focused: $focused, onSubmit: save)
 
             HStack(spacing: 8) {
                 ForEach(MONUCaptureKind.allCases, id: \.self) { k in
@@ -225,6 +210,169 @@ enum MONUAddSheetKind: Identifiable {
     }
 }
 
+/// Shared shell for every add/edit form: Cancel and the primary action sit
+/// in a top bar (so the keyboard can never cover them), and the sheet is
+/// only as tall as its content.
+struct MONUFormSheet<Content: View>: View {
+    @Environment(\.monuTheme) private var theme
+    let title: String
+    let confirmTitle: String
+    let canConfirm: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+    @ViewBuilder let content: Content
+
+    @State private var contentHeight: CGFloat = 320
+    private let barHeight: CGFloat = 58
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    content
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 24)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(theme.background)
+        .presentationDetents([.height(min(barHeight + contentHeight + 8, 720)), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground(theme.background)
+    }
+
+    private var topBar: some View {
+        ZStack {
+            Text(title)
+                .font(theme.sans(15.5, weight: .semibold))
+                .foregroundStyle(theme.ink)
+
+            HStack {
+                Button("Cancel", action: onCancel)
+                    .font(theme.sans(16))
+                    .foregroundStyle(theme.inkSecondary)
+                    .buttonStyle(.plain)
+
+                Spacer()
+
+                Button(action: onConfirm) {
+                    Text(confirmTitle)
+                        .font(theme.sans(15, weight: .bold))
+                        .foregroundStyle(canConfirm ? theme.accentInk : theme.inkTertiary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(canConfirm ? theme.accentColor : theme.line)
+                        .clipShape(Capsule())
+                        .animation(.easeOut(duration: 0.2), value: canConfirm)
+                }
+                .buttonStyle(.monuPress)
+                .disabled(!canConfirm)
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: barHeight)
+        .padding(.top, 8)
+    }
+}
+
+/// The item's name — the hero of the form. Large serif, no box; Return
+/// confirms instead of adding a line break.
+private struct MONUTitleField: View {
+    @Environment(\.monuTheme) private var theme
+    let placeholder: String
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    var size: CGFloat = 26
+    var italic = false
+    var onSubmit: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField(text: $text, axis: .vertical) {
+                Text(placeholder)
+                    .foregroundStyle(theme.inkTertiary.opacity(0.8))
+            }
+            .font(italic ? theme.serif(size, weight: .medium).italic() : theme.serif(size, weight: .medium))
+            .foregroundStyle(theme.ink)
+            .tint(theme.accentText)
+            .lineLimit(1...6)
+            .focused(focused)
+            .submitLabel(onSubmit == nil ? .return : .done)
+            .onChange(of: text) { _, new in
+                // Vertical fields insert "\n" on Return — treat it as submit.
+                guard let onSubmit, new.contains("\n") else { return }
+                text = new.replacingOccurrences(of: "\n", with: "")
+                onSubmit()
+            }
+
+            Rectangle()
+                .fill(focused.wrappedValue ? theme.accentColor : theme.lineStrong)
+                .frame(height: focused.wrappedValue ? 2 : 1)
+                .animation(.easeOut(duration: 0.2), value: focused.wrappedValue)
+        }
+    }
+}
+
+/// Grouped options card with hairline separators, like an iOS inset list.
+private struct MONUFormCard<Content: View>: View {
+    @Environment(\.monuTheme) private var theme
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+        }
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.line, lineWidth: 1)
+        }
+    }
+}
+
+private struct MONUFormRow<Trailing: View>: View {
+    @Environment(\.monuTheme) private var theme
+    let icon: MONUIconName
+    let label: String
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            MONUIcon(icon, size: 19)
+                .foregroundStyle(theme.accentText)
+                .frame(width: 30, height: 30)
+                .background(theme.accentSoft)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+            Text(label)
+                .font(theme.sans(15.5, weight: .medium))
+                .foregroundStyle(theme.ink)
+                .fixedSize()
+
+            Spacer(minLength: 8)
+
+            trailing
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 54)
+    }
+}
+
+private struct MONUFormDivider: View {
+    @Environment(\.monuTheme) private var theme
+    var body: some View {
+        Rectangle().fill(theme.line).frame(height: 1).padding(.leading, 56)
+    }
+}
+
 struct MONUAddSheet: View {
     @Environment(\.monuTheme) private var theme
     @ObservedObject var store: MONUStore
@@ -239,89 +387,277 @@ struct MONUAddSheet: View {
     @State private var category: MONUBucketCategory = .want
     @State private var hasTime = false
     @State private var timeDate = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var confirmDelete = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        MONUSheet(onClose: onClose) {
-            switch sheet {
-            case .task:
-                MONUSheetTitle(eyebrow: "New task", title: "What needs doing?")
-                MONUField(placeholder: "e.g. Draft the proposal", text: $text, focused: $focused)
-                prioritySection
-                timeSection
-            case .dream:
-                MONUSheetTitle(eyebrow: "New dream", title: "What do you dream of?")
-                MONUField(placeholder: "e.g. Run a half marathon", text: $text, focused: $focused)
-                timeframeSection
-            case .bucket(let editing):
-                MONUSheetTitle(
-                    eyebrow: editing == nil ? "Bucket list" : "Edit item",
-                    title: editing == nil ? "A someday to chase" : "Refine your someday"
-                )
-                MONUField(placeholder: "e.g. See the northern lights", text: $text, focused: $focused)
-                categorySection
-            case .habit:
-                MONUSheetTitle(eyebrow: "Doable habit", title: "A small, keepable habit")
-                MONUField(placeholder: "e.g. Walk 10 minutes", text: $text, focused: $focused)
-            case .editHabit:
-                MONUSheetTitle(eyebrow: "Edit habit", title: "Rename or remove")
-                MONUField(placeholder: "Habit name", text: $text, focused: $focused)
-            case .editDream(let dream):
-                MONUSheetTitle(eyebrow: "Edit dream", title: dream.title)
-                MONUField(placeholder: "Dream title", text: $text, focused: $focused)
-                VStack(alignment: .leading, spacing: 9) {
-                    MONUEyebrow(text: "Timeframe")
-                    MONUField(placeholder: "e.g. By October", text: $timeframe)
-                    MONUEyebrow(text: "Why this matters")
-                        .padding(.top, 12)
-                    MONUField(placeholder: "Your reason — future you will read this", text: $whyText)
-                }
-                .padding(.top, 16)
+        MONUFormSheet(
+            title: sheetTitle,
+            confirmTitle: isEditing ? "Save" : "Add",
+            canConfirm: !text.isBlank,
+            onCancel: onClose,
+            onConfirm: save
+        ) {
+            if let hint = eyebrow {
+                MONUEyebrow(text: hint, accentTint: true)
+                    .padding(.top, 4)
+                    .padding(.bottom, -8)
             }
 
-            HStack(spacing: 10) {
-                if isEditing {
-                    Button {
-                        deleteCurrent()
-                        onClose()
-                    } label: {
-                        MONUIcon(.trash, size: 20)
-                            .foregroundStyle(Color(hex: 0xC25B4A))
-                            .frame(width: 54, height: 52)
-                            .background(theme.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                    .stroke(theme.line, lineWidth: 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                }
+            MONUTitleField(placeholder: placeholder, text: $text, focused: $focused, onSubmit: save)
 
-                MONUPrimaryButton(title: isEditing ? "Save changes" : "Add", enabled: !text.isBlank) {
-                    save()
+            options
+
+            if isEditing {
+                Button {
+                    confirmDelete = true
+                } label: {
+                    Text(deleteTitle)
+                        .font(theme.sans(15, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xC25B4A))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                 }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
             }
-            .padding(.top, 22)
         }
-        .onAppear {
-            switch sheet {
-            case .bucket(let editing?):
-                text = editing.title
-                category = editing.category
-                note = editing.note ?? ""
-            case .editHabit(let habit):
-                text = habit.title
-            case .editDream(let dream):
-                text = dream.title
-                timeframe = dream.timeframe
-                whyText = dream.why
-            default:
-                break
+        .confirmationDialog(deleteTitle + "?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(deleteTitle, role: .destructive) {
+                deleteCurrent()
+                onClose()
             }
-            focused = true
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
+        .onAppear(perform: prefill)
+    }
+
+    // MARK: Per-kind content
+
+    @ViewBuilder
+    private var options: some View {
+        switch sheet {
+        case .task:
+            MONUFormCard {
+                MONUFormRow(icon: .spark, label: "Priority") {
+                    priorityPicker
+                }
+                MONUFormDivider()
+                timeRow
+            }
+        case .dream:
+            MONUFormCard {
+                timeframeRow
+            }
+        case .editDream:
+            MONUFormCard {
+                timeframeRow
+            }
+            whyCard
+        case .bucket:
+            MONUFormCard {
+                categoryChips
+                MONUFormDivider()
+                MONUFormRow(icon: .note, label: "Note") {
+                    TextField("Optional", text: $note)
+                        .font(theme.sans(15))
+                        .foregroundStyle(theme.ink)
+                        .multilineTextAlignment(.trailing)
+                        .submitLabel(.done)
+                }
+            }
+        case .habit, .editHabit:
+            Text("Make it so small you could do it on your worst day — consistency beats intensity.")
+                .font(theme.sans(13.5))
+                .foregroundStyle(theme.inkSecondary)
+                .lineSpacing(3)
         }
     }
+
+    private var priorityPicker: some View {
+        HStack(spacing: 4) {
+            ForEach([MONUTaskPriority.low, .med, .high], id: \.self) { value in
+                let on = priority == value
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { priority = value }
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(priorityTone(value))
+                            .frame(width: 7, height: 7)
+                        Text(priorityLabel(value))
+                            .font(theme.sans(13, weight: .semibold))
+                    }
+                    .foregroundStyle(on ? theme.ink : theme.inkSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background {
+                        if on {
+                            Capsule().fill(theme.surface)
+                                .shadow(color: theme.cardShadow.opacity(2), radius: 3, x: 0, y: 1)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(theme.surfaceSecondary)
+        .clipShape(Capsule())
+        .sensoryFeedback(.selection, trigger: priority)
+    }
+
+    private var timeRow: some View {
+        MONUFormRow(icon: .clock, label: "Time") {
+            if hasTime {
+                HStack(spacing: 6) {
+                    DatePicker("", selection: $timeDate, displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                        .tint(theme.accentText)
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { hasTime = false }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(theme.inkTertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove time")
+                }
+            } else {
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { hasTime = true }
+                } label: {
+                    Text("Anytime")
+                        .font(theme.sans(15))
+                        .foregroundStyle(theme.inkTertiary)
+                    MONUIcon(.chevR, size: 14)
+                        .foregroundStyle(theme.inkTertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var timeframeRow: some View {
+        MONUFormRow(icon: .compass, label: "Timeframe") {
+            TextField("Someday", text: $timeframe)
+                .font(theme.sans(15))
+                .foregroundStyle(theme.ink)
+                .multilineTextAlignment(.trailing)
+                .submitLabel(.done)
+        }
+    }
+
+    private var whyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MONUEyebrow(text: "Why this matters")
+                .padding(.leading, 4)
+            TextField("Your reason — future you will read this", text: $whyText, axis: .vertical)
+                .font(theme.serif(16.5).italic())
+                .foregroundStyle(theme.ink)
+                .lineLimit(2...6)
+                .padding(14)
+                .background(theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(theme.line, lineWidth: 1)
+                }
+        }
+    }
+
+    private var categoryChips: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            MONUEyebrow(text: "Category")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(MONUBucketCategory.allCases) { cat in
+                        let on = category == cat
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { category = cat }
+                        } label: {
+                            HStack(spacing: 6) {
+                                MONUIcon(cat.icon, size: 15)
+                                Text(cat.rawValue)
+                                    .font(theme.sans(13.5, weight: .semibold))
+                            }
+                            .foregroundStyle(on ? .white : theme.inkSecondary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 8)
+                            .background(on ? cat.tone : theme.surfaceSecondary)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: category)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+    }
+
+    // MARK: Copy
+
+    private var sheetTitle: String {
+        switch sheet {
+        case .task: "New task"
+        case .dream: "New dream"
+        case .bucket(let item): item == nil ? "Bucket list" : "Edit item"
+        case .habit: "New habit"
+        case .editHabit: "Edit habit"
+        case .editDream: "Edit dream"
+        }
+    }
+
+    private var eyebrow: String? {
+        switch sheet {
+        case .task: "What needs doing?"
+        case .dream: "What do you dream of?"
+        case .bucket(let item): item == nil ? "A someday to chase" : nil
+        case .habit: "A small, keepable habit"
+        default: nil
+        }
+    }
+
+    private var placeholder: String {
+        switch sheet {
+        case .task: "Draft the proposal"
+        case .dream, .editDream: "Run a half marathon"
+        case .bucket: "See the northern lights"
+        case .habit, .editHabit: "Walk 10 minutes"
+        }
+    }
+
+    private var deleteTitle: String {
+        switch sheet {
+        case .bucket: "Delete item"
+        case .editHabit: "Delete habit"
+        case .editDream: "Delete dream"
+        default: "Delete"
+        }
+    }
+
+    private func priorityLabel(_ p: MONUTaskPriority) -> String {
+        switch p {
+        case .low: "Low"
+        case .med: "Med"
+        case .high: "High"
+        }
+    }
+
+    private func priorityTone(_ p: MONUTaskPriority) -> Color {
+        switch p {
+        case .low: Color(hex: 0x9AA59A)
+        case .med: Color(hex: 0xC99A4C)
+        case .high: Color(hex: 0xC25B4A)
+        }
+    }
+
+    // MARK: Actions
 
     private var isEditing: Bool {
         switch sheet {
@@ -329,6 +665,26 @@ struct MONUAddSheet: View {
         case .editHabit, .editDream: true
         default: false
         }
+    }
+
+    private func prefill() {
+        switch sheet {
+        case .bucket(let editing?):
+            text = editing.title
+            category = editing.category
+            note = editing.note ?? ""
+        case .editHabit(let habit):
+            text = habit.title
+        case .editDream(let dream):
+            text = dream.title
+            timeframe = dream.timeframe
+            whyText = dream.why
+        default:
+            break
+        }
+        // Editing opens calm (no keyboard covering the options); adding
+        // goes straight to typing.
+        if !isEditing { focused = true }
     }
 
     private func deleteCurrent() {
@@ -340,121 +696,8 @@ struct MONUAddSheet: View {
         }
     }
 
-    private var prioritySection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            MONUEyebrow(text: "Priority")
-            HStack(spacing: 8) {
-                priorityChip(.low, "Low", Color(hex: 0x9AA59A))
-                priorityChip(.med, "Medium", Color(hex: 0xC99A4C))
-                priorityChip(.high, "High", Color(hex: 0xC25B4A))
-            }
-        }
-        .padding(.top, 16)
-    }
-
-    private func priorityChip(_ value: MONUTaskPriority, _ label: String, _ tone: Color) -> some View {
-        let on = priority == value
-        return Button {
-            priority = value
-        } label: {
-            Text(label)
-                .font(theme.sans(14, weight: .semibold))
-                .foregroundStyle(on ? .white : theme.inkSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(on ? tone : theme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(on ? tone : theme.line, lineWidth: 1)
-                }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var timeSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                MONUEyebrow(text: "Time (optional)")
-                Spacer()
-                if hasTime {
-                    DatePicker("", selection: $timeDate, displayedComponents: .hourAndMinute)
-                        .labelsHidden()
-                        .tint(theme.accentText)
-                }
-
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        hasTime.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        MONUIcon(hasTime ? .x : .clock, size: 14)
-                        Text(hasTime ? "Remove" : "Add time")
-                            .font(theme.sans(12.5, weight: .bold))
-                    }
-                    .foregroundStyle(hasTime ? theme.inkSecondary : theme.accentText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(hasTime ? theme.surface : theme.accentSoft)
-                    .clipShape(Capsule())
-                    .overlay { Capsule().stroke(hasTime ? theme.line : theme.accentColor.opacity(0.35), lineWidth: 1) }
-                }
-                .buttonStyle(.monuPress)
-            }
-        }
-        .padding(.top, 16)
-    }
-
-    static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "h:mm a"
-        return f
-    }()
-
-    private var timeframeSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            MONUEyebrow(text: "Timeframe (optional)")
-            MONUField(placeholder: "e.g. By October", text: $timeframe)
-        }
-        .padding(.top, 16)
-    }
-
-    private var categorySection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            MONUEyebrow(text: "Category")
-            HStack(spacing: 8) {
-                ForEach(MONUBucketCategory.allCases) { cat in
-                    categoryChip(cat)
-                }
-            }
-
-            MONUEyebrow(text: "Note (optional)")
-                .padding(.top, 16)
-            MONUField(placeholder: "e.g. Iceland, next winter", text: $note)
-        }
-        .padding(.top, 16)
-    }
-
-    private func categoryChip(_ cat: MONUBucketCategory) -> some View {
-        let on = category == cat
-        return Button {
-            category = cat
-        } label: {
-            HStack(spacing: 5) {
-                MONUIcon(cat.icon, size: 14)
-                Text(cat.rawValue)
-                    .font(theme.sans(12.5, weight: .semibold))
-            }
-            .foregroundStyle(on ? .white : theme.inkSecondary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 9)
-            .background(on ? cat.tone : theme.surface)
-            .clipShape(Capsule())
-            .overlay { Capsule().stroke(on ? cat.tone : theme.line, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-    }
+    /// Fixed-locale "h:mm a" — see `MONUStore.storedTimeFormatter`.
+    static var timeFormatter: DateFormatter { MONUStore.storedTimeFormatter }
 
     private func save() {
         guard !text.isBlank else { return }
@@ -515,7 +758,7 @@ struct MONUDaySheet: View {
             )
 
             HStack(spacing: 10) {
-                MONUField(placeholder: "Add a task for this day…", text: $newTask, focused: $focused)
+                MONUField(placeholder: "Add a task for this day…", text: $newTask, focused: $focused, onSubmit: save)
 
                 Button {
                     save()
@@ -571,7 +814,9 @@ struct MONUDaySheet: View {
                             Text(event.time)
                                 .font(theme.sans(12, weight: .semibold))
                                 .foregroundStyle(theme.inkSecondary)
-                                .frame(width: 50, alignment: .leading)
+                                .frame(width: 64, alignment: .leading)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
 
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(event.color)
@@ -663,6 +908,7 @@ struct MONUDaySheet: View {
             time: hasTime ? MONUAddSheet.timeFormatter.string(from: timeDate) : nil
         )
         newTask = ""
+        focused = true  // keep the keyboard up for the next task
     }
 }
 
@@ -677,22 +923,39 @@ struct MONUVisionSheet: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        MONUSheet(onClose: onClose) {
-            MONUSheetTitle(eyebrow: "Future vision", title: "Who are you becoming?")
+        MONUFormSheet(
+            title: "Future vision",
+            confirmTitle: "Save",
+            canConfirm: !text.isBlank,
+            onCancel: onClose,
+            onConfirm: save
+        ) {
+            MONUEyebrow(text: "Who are you becoming?", accentTint: true)
+                .padding(.top, 4)
+                .padding(.bottom, -8)
 
-            MONUField(placeholder: "I live with intention — calm in body, clear in mind…", text: $text, focused: $focused)
-                .frame(minHeight: 90, alignment: .top)
+            MONUTitleField(
+                placeholder: "I live with intention — calm in body, clear in mind…",
+                text: $text,
+                focused: $focused,
+                size: 22,
+                italic: true
+            )
 
-            MONUPrimaryButton(title: "Save vision", enabled: !text.isBlank) {
-                store.visionStatement = text.trimmed
-                onClose()
-            }
-            .padding(.top, 22)
+            Text("Write it in the present tense, as if it's already true.")
+                .font(theme.sans(13.5))
+                .foregroundStyle(theme.inkSecondary)
         }
         .onAppear {
             text = store.visionStatement
             focused = true
         }
+    }
+
+    private func save() {
+        guard !text.isBlank else { return }
+        store.visionStatement = text.trimmed
+        onClose()
     }
 }
 
@@ -748,7 +1011,7 @@ struct MONUPomodoroOverlay: View {
                                 .kerning(1)
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
-                            Text(remaining == 0 ? "session complete ✨" : (store.focusIsRunning ? "breathe & focus" : "paused"))
+                            Text(store.focusIsComplete ? "session complete ✨" : (store.focusIsRunning ? "breathe & focus" : "paused"))
                                 .font(theme.sans(13))
                                 .foregroundStyle(theme.inkSecondary)
                         }
@@ -777,9 +1040,9 @@ struct MONUPomodoroOverlay: View {
 
                     HStack(spacing: 16) {
                         Button {
-                            store.focusIsRunning ? store.pauseFocus() : store.resumeFocus()
+                            store.toggleFocus()
                         } label: {
-                            MONUIcon(store.focusIsRunning ? .timer : .play, size: 26)
+                            MONUIcon(store.focusIsRunning ? .timer : (store.focusIsComplete ? .repeatIcon : .play), size: 26)
                                 .foregroundStyle(theme.accentInk)
                                 .frame(width: 64, height: 64)
                                 .background(theme.accentColor)
@@ -813,6 +1076,7 @@ struct MONUPomodoroOverlay: View {
                     .buttonStyle(.plain)
                     .padding(.top, 26)
                 }
+                .sensoryFeedback(.success, trigger: store.focusIsComplete) { _, done in done }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -830,7 +1094,13 @@ struct MONUPomodoroOverlay: View {
             .padding(.trailing, 22)
         }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: store.focusIsRunning)
-        .sensoryFeedback(.success, trigger: store.focusRemaining == 0) { _, done in done }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func focusedIfPresent(_ binding: FocusState<Bool>.Binding?) -> some View {
+        if let binding { focused(binding) } else { self }
     }
 }
 

@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     @State private var showDeleteConfirm = false
     @State private var isDeleting = false
+    @State private var deleteError: String?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -78,7 +79,7 @@ struct SettingsView: View {
                         icon: .timer,
                         tone: Color(hex: 0xB07A3C),
                         title: "Pomodoro timer",
-                        subtitle: "25 min focus · 5 min breathe",
+                        subtitle: "\(store.focusTotal / 60) min focus sessions",
                         trailing: {
                             MONUToggle(isOn: store.pomoOn, tone: Color(hex: 0xB07A3C)) {
                                 store.togglePomo()
@@ -94,6 +95,18 @@ struct SettingsView: View {
                         trailing: {
                             MONUToggle(isOn: store.remindOn, tone: Color(hex: 0x8A6480)) {
                                 store.toggleRemind()
+                            }
+                        }
+                    )
+
+                    settingsRow(
+                        icon: .repeatIcon,
+                        tone: Color(hex: 0x5C7C8C),
+                        title: "Rhythm reminders",
+                        subtitle: "Sunday review, monthly goals",
+                        trailing: {
+                            MONUToggle(isOn: store.rhythmRemindersOn, tone: Color(hex: 0x5C7C8C)) {
+                                store.toggleRhythmReminders()
                             }
                         }
                     )
@@ -154,6 +167,14 @@ struct SettingsView: View {
         } message: {
             Text("This permanently removes your account and all tasks, habits, dreams, and bucket list items.")
         }
+        .alert(
+            "Account not deleted",
+            isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
     }
 
     private func deleteAccount() async {
@@ -168,6 +189,7 @@ struct SettingsView: View {
             authManager.currentUser = nil
         } catch {
             print("❌ Account deletion failed: \(error)")
+            deleteError = "We couldn't finish deleting your account. Check your connection and try again — nothing was signed out."
         }
     }
 

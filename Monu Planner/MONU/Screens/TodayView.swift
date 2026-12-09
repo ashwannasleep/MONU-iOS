@@ -10,6 +10,13 @@ struct TodayView: View {
     var onStartFocus: () -> Void = {}
     var onSelectDay: (Date) -> Void = { _ in }
     var onEditHabit: (MONUHabit) -> Void = { _ in }
+    var onRhythm: (MONURhythmPrompt) -> Void = { _ in }
+    var onEditMonthGoals: () -> Void = {}
+
+    /// Today shows the three most important open tasks; the rest wait
+    /// behind "Show all" so the day stays about today.
+    @State private var showAllTasks = false
+    private let focusTaskLimit = 3
 
     /// Resolves a day number in the displayed month to a concrete Date.
     private func dateInCurrentMonth(day: Int) -> Date? {
@@ -73,6 +80,11 @@ struct TodayView: View {
         let habitsDone = store.habits.filter(\.done).count
 
         return VStack(spacing: 16) {
+            if let prompt = store.rhythmPrompt {
+                MONURhythmPromptCard(store: store, prompt: prompt) { onRhythm(prompt) }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             heroCard {
                 VStack(spacing: 0) {
                     HStack(spacing: 16) {
@@ -97,8 +109,8 @@ struct TodayView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 3) {
-                            MONUEyebrow(text: "Today's intention")
-                            Text("Move with calm, finish what matters.")
+                            MONUEyebrow(text: store.todayIntention.label)
+                            Text(store.todayIntention.text)
                                 .font(theme.serif(19, weight: .medium))
                                 .foregroundStyle(theme.ink)
                                 .lineSpacing(3)
@@ -120,15 +132,16 @@ struct TodayView: View {
                 }
             }
 
-            scheduleSection
-            habitsSection(habitsDone: habitsDone)
             tasksSection(doneTasks: doneTasks)
+            habitsSection(habitsDone: habitsDone)
+            MONUMonthGoalsCard(store: store, onEdit: onEditMonthGoals)
+            scheduleSection
 
             if store.pomoOn {
                 Button(action: onStartFocus) {
                     HStack(spacing: 9) {
                         MONUIcon(.timer, size: 17)
-                        Text("Start a 25-min focus session")
+                        Text("Start a \(store.focusTotal / 60)-min focus session")
                             .font(theme.sans(14.5, weight: .bold))
                     }
                     .foregroundStyle(theme.accentText)
@@ -146,6 +159,17 @@ struct TodayView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.tasks.count)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.habits.count)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.rhythm)
+    }
+
+    /// Open tasks first (most important on top), finished ones after.
+    private var focusOrderedTasks: [MONUTask] {
+        let rank: (MONUTaskPriority) -> Int = { $0 == .high ? 0 : $0 == .med ? 1 : 2 }
+        let open = store.tasks.filter { !$0.done }
+        let ordered = open.enumerated().sorted {
+            (rank($0.element.priority), $0.offset) < (rank($1.element.priority), $1.offset)
+        }.map(\.element)
+        return ordered + store.tasks.filter(\.done)
     }
 
     /// The intention card is the screen's focal point — accent-washed
@@ -225,7 +249,9 @@ struct TodayView: View {
                             Text(event.time)
                                 .font(theme.sans(12.5, weight: .semibold))
                                 .foregroundStyle(theme.inkSecondary)
-                                .frame(width: 52, alignment: .leading)
+                                .frame(width: 64, alignment: .leading)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
 
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(event.color)
@@ -362,11 +388,13 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
             MONURowHead(title: "Tasks", hint: "\(store.tasks.count - doneTasks) left")
 
+            let ordered = focusOrderedTasks
+            let visible = showAllTasks ? ordered : Array(ordered.prefix(focusTaskLimit))
             MONUCard(padding: 8) {
-                ForEach(Array(store.tasks.enumerated()), id: \.element.id) { index, task in
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, task in
                     taskRow(task)
 
-                    if index < store.tasks.count - 1 {
+                    if index < visible.count - 1 {
                         Rectangle()
                             .fill(theme.line)
                             .frame(height: 1)
@@ -386,6 +414,16 @@ struct TodayView: View {
                             .font(theme.sans(15, weight: .medium))
                             .foregroundStyle(theme.inkTertiary)
                         Spacer()
+                        if ordered.count > focusTaskLimit {
+                            Button {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showAllTasks.toggle() }
+                            } label: {
+                                Text(showAllTasks ? "Show less" : "Show all \(ordered.count)")
+                                    .font(theme.sans(13, weight: .semibold))
+                                    .foregroundStyle(theme.accentText)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal, 4)
                     .padding(.top, 12)

@@ -38,6 +38,37 @@ struct MonuSnapshot: Codable {
         ]
     )
 
+    /// Shown before the app has written anything (e.g. never opened, or
+    /// signed out) — real users never see the sample tasks.
+    static let empty = MonuSnapshot(
+        date: "", tasksDone: 0, tasksTotal: 0, habitsDone: 0, habitsTotal: 0,
+        streak: 0, accent: "pastelBlue", isDark: false, topTasks: []
+    )
+
+    /// Must match `MONUStore.dateKey` in the app.
+    static func dayKey(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    /// This snapshot as it should look on `day`. A snapshot saved on an
+    /// earlier day has no tasks or habits for `day` yet, so those reset;
+    /// the streak and appearance carry over.
+    func asOf(_ day: Date) -> MonuSnapshot {
+        guard date != Self.dayKey(day) else { return self }
+        var rolled = self
+        rolled.date = Self.dayKey(day)
+        rolled.tasksDone = 0
+        rolled.tasksTotal = 0
+        rolled.habitsDone = 0
+        rolled.topTasks = []
+        // A streak survives one quiet day; older than that, it's broken.
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day
+        if date != Self.dayKey(yesterday) { rolled.streak = 0 }
+        return rolled
+    }
+
     var progress: Double {
         tasksTotal > 0 ? Double(tasksDone) / Double(tasksTotal) : 0
     }
@@ -68,15 +99,28 @@ struct MonuProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (MonuEntry) -> Void) {
-        completion(MonuEntry(date: .now, snapshot: MonuSnapshot.load() ?? .placeholder))
+        // The widget gallery shows sample content; the home screen shows real data.
+        if context.isPreview {
+            completion(MonuEntry(date: .now, snapshot: .placeholder))
+        } else {
+            let saved = MonuSnapshot.load() ?? .empty
+            completion(MonuEntry(date: .now, snapshot: saved.asOf(.now)))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MonuEntry>) -> Void) {
-        let entry = MonuEntry(date: .now, snapshot: MonuSnapshot.load() ?? .placeholder)
-        // The app pushes reloads on every data change; midnight refresh
-        // keeps the date rollover honest even if the app never opens.
-        let midnight = Calendar.current.startOfDay(for: .now).addingTimeInterval(86_400)
-        completion(Timeline(entries: [entry], policy: .after(midnight)))
+        let saved = MonuSnapshot.load() ?? .empty
+        let now = Date.now
+        // The app pushes reloads on every data change. The second entry
+        // flips the widget to a fresh day at midnight even if the app never
+        // opens, instead of showing yesterday's numbers.
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+            ?? now.addingTimeInterval(86_400)
+        let entries = [
+            MonuEntry(date: now, snapshot: saved.asOf(now)),
+            MonuEntry(date: midnight, snapshot: saved.asOf(midnight)),
+        ]
+        completion(Timeline(entries: entries, policy: .after(midnight)))
     }
 }
 

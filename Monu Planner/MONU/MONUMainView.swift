@@ -23,6 +23,15 @@ struct MONUMainView: View {
     @State private var addSheet: MONUAddSheetKind?
     @State private var showFocus = false
     @State private var dayDetail: MONUDaySelection?
+    @State private var showSetup = false
+    @State private var showMonthGoals = false
+    @State private var showReview = false
+    @State private var recap: MONURecapSelection?
+
+    struct MONURecapSelection: Identifiable {
+        let year: Int
+        var id: Int { year }
+    }
 
     struct MONUDaySelection: Identifiable {
         let date: Date
@@ -43,10 +52,26 @@ struct MONUMainView: View {
                 focusResumeChip
             }
         }
+        .overlay(alignment: .top) {
+            if let message = store.syncError {
+                syncErrorBanner(message)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: message) {
+                        try? await Task.sleep(for: .seconds(5))
+                        store.syncError = nil
+                    }
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.syncError)
         .environment(\.monuTheme, store.theme)
         .preferredColorScheme(store.isDark ? .dark : .light)
         .task {
             await store.loadAll()
+            // First launch with nothing planned yet: walk through setup.
+            if !store.rhythm.setupDone, !store.rhythm.setupDeferred,
+               store.visionStatement.isEmpty, store.dreams.isEmpty {
+                showSetup = true
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             // Calendars change outside the app — refresh whenever we return.
@@ -70,10 +95,59 @@ struct MONUMainView: View {
             MONUDaySheet(store: store, date: selection.date) { dayDetail = nil }
                 .environment(\.monuTheme, store.theme)
         }
+        .fullScreenCover(isPresented: $showSetup) {
+            MONUSetupFlow(store: store) { showSetup = false }
+                .environment(\.monuTheme, store.theme)
+        }
+        .sheet(isPresented: $showMonthGoals) {
+            MONUMonthGoalsSheet(store: store) { showMonthGoals = false }
+                .environment(\.monuTheme, store.theme)
+        }
+        .sheet(isPresented: $showReview) {
+            MONUWeeklyReviewSheet(store: store) { showReview = false }
+                .environment(\.monuTheme, store.theme)
+        }
+        .fullScreenCover(item: $recap) { selection in
+            MONUYearRecapView(store: store, year: selection.year) { recap = nil }
+                .environment(\.monuTheme, store.theme)
+        }
         .fullScreenCover(isPresented: $showFocus) {
             MONUPomodoroOverlay(store: store) { showFocus = false }
                 .environment(\.monuTheme, store.theme)
         }
+    }
+
+    private func openRhythm(_ prompt: MONURhythmPrompt) {
+        switch prompt {
+        case .setup: showSetup = true
+        case .monthGoals: showMonthGoals = true
+        case .weeklyReview: showReview = true
+        case .yearRecap(let year): recap = MONURecapSelection(year: year)
+        }
+    }
+
+    private func syncErrorBanner(_ message: String) -> some View {
+        Button {
+            store.syncError = nil
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.icloud")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(message)
+                    .font(store.theme.sans(13.5, weight: .semibold))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color(hex: 0xC25B4A))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 5)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
     }
 
     /// Floating pill above the tab bar while a focus session is minimized.
@@ -83,11 +157,11 @@ struct MONUMainView: View {
                 showFocus = true
             } label: {
                 HStack(spacing: 8) {
-                    MONUIcon(store.focusIsRunning ? .timer : .play, size: 15)
+                    MONUIcon(store.focusIsRunning ? .timer : (store.focusIsComplete ? .spark : .play), size: 15)
                     Text(String(format: "%02d:%02d", store.focusRemaining / 60, store.focusRemaining % 60))
                         .font(store.theme.sans(14, weight: .bold))
                         .monospacedDigit()
-                    Text(store.focusIsRunning ? "focusing" : "paused")
+                    Text(store.focusIsRunning ? "focusing" : (store.focusIsComplete ? "done ✨" : "paused"))
                         .font(store.theme.sans(13, weight: .semibold))
                 }
                 .foregroundStyle(store.theme.accentInk)
@@ -121,7 +195,9 @@ struct MONUMainView: View {
                         showFocus = true
                     },
                     onSelectDay: { dayDetail = MONUDaySelection(date: $0) },
-                    onEditHabit: { addSheet = .editHabit($0) }
+                    onEditHabit: { addSheet = .editHabit($0) },
+                    onRhythm: openRhythm,
+                    onEditMonthGoals: { showMonthGoals = true }
                 )
             case .vision:
                 VisionView(
@@ -129,6 +205,7 @@ struct MONUMainView: View {
                     onAddDream: { addSheet = .dream },
                     onAddHabit: { addSheet = .habit(dreamID: $0) },
                     onEditVision: { showVisionEditor = true },
+                    onRhythm: openRhythm,
                     onEditDream: { addSheet = .editDream($0) },
                     onEditHabit: { dreamHabit in
                         addSheet = .editHabit(MONUHabit(

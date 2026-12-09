@@ -200,6 +200,20 @@ final class MONUStore: ObservableObject {
 
     var calLinked: Bool { appleLinked || googleLinked }
 
+    // Planning rhythm (yearly setup → monthly goals → weekly review → daily).
+    // Kept on-device: the GraphQL schema has no table for it.
+    /// True while showing seeded marketing data — nothing is written to disk.
+    var isPreviewData = false
+    @Published var rhythm: MONURhythmState {
+        didSet {
+            guard !isPreviewData else { return }
+            rhythm.save()
+        }
+    }
+    @Published var rhythmRemindersOn: Bool {
+        didSet { UserDefaults.standard.set(rhythmRemindersOn, forKey: "monu_rhythm_reminders") }
+    }
+
     // Data
     @Published var events: [MONUEvent] = []
     /// Calendar events for the visible week + month, keyed by "yyyy-MM-dd".
@@ -219,10 +233,10 @@ final class MONUStore: ObservableObject {
     @Published var isLoading = false
 
     // Backing Amplify records (kept so edits can round-trip)
-    private var apiTasks: [DailyTask] = []
-    private var apiHabits: [Habit] = []
-    private var apiGoals: [FutureGoal] = []
-    private var apiBucket: [BucketItem] = []
+    private(set) var apiTasks: [DailyTask] = []
+    private(set) var apiHabits: [Habit] = []
+    private(set) var apiGoals: [FutureGoal] = []
+    private(set) var apiBucket: [BucketItem] = []
     private var apiCaptures: [FocusTask] = []
 
     private let eventKit = EventKitProvider()
@@ -243,6 +257,8 @@ final class MONUStore: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         visionStatement = defaults.string(forKey: "monu_vision_statement") ?? ""
+        rhythm = MONURhythmState.load()
+        rhythmRemindersOn = defaults.bool(forKey: "monu_rhythm_reminders")
         appleLinked = defaults.bool(forKey: "monu_apple_cal_linked")
         googleLinked = defaults.bool(forKey: "monu_google_cal_linked")
         pushTasksToCalendar = defaults.bool(forKey: "monu_push_tasks_cal")
@@ -303,10 +319,12 @@ final class MONUStore: ObservableObject {
     /// Representative in-memory content for marketing screenshots. Writes
     /// nothing to the network — it only fills the local model arrays.
     private func seedPreviewData() {
+        isPreviewData = true
+        rhythm = MONURhythmState.previewSample()
         name = "Maya"
         appleLinked = true
 
-        let today = Temporal.Date(Date(), timeZone: .current)
+        let today = MONUStore.temporalDate(for: Date())
         func dayKeyLog(_ backDays: Int) -> String {
             var log: [String: Bool] = [:]
             for d in 0...backDays {
@@ -354,15 +372,67 @@ final class MONUStore: ObservableObject {
     #endif
 
     private func fetchList<M: Model>(_ type: M.Type) async -> [M] {
+        await fetchListIfOK(type) ?? []
+    }
+
+    /// nil when the fetch failed (offline, auth, GraphQL error) — callers
+    /// can then keep what they have instead of showing an empty list.
+    private func fetchListIfOK<M: Model>(_ type: M.Type) async -> [M]? {
         do {
             let result = try await Amplify.API.query(request: .list(type))
-            if case .success(let items) = result {
+            switch result {
+            case .success(let items):
                 return items.map { $0 }
+            case .failure(let error):
+                print("⚠️ MONUStore fetch \(type) failed: \(error)")
             }
         } catch {
             print("⚠️ MONUStore fetch \(type) failed: \(error)")
         }
-        return []
+        return nil
+    }
+
+    // MARK: Saving
+
+    /// Set when a save fails; the main view shows it as a banner.
+    @Published var syncError: String?
+    private var isResyncing = false
+
+    /// Sends a change to the server. The UI has already been updated
+    /// optimistically, so on failure tell the user and reload what the
+    /// server actually has, rather than leaving a change on screen that
+    /// will vanish on the next launch.
+    private func persist<M: Model>(_ request: GraphQLRequest<M>) {
+        Task {
+            do {
+                // GraphQL errors come back as `.failure`, not as a throw.
+                let result = try await Amplify.API.mutate(request: request)
+                if case .failure(let error) = result { throw error }
+            } catch {
+                print("⚠️ MONUStore save failed: \(error)")
+                syncError = "Couldn't save your change. Check your connection and try again."
+                await resyncFromServer()
+            }
+        }
+    }
+
+    private func resyncFromServer() async {
+        guard !isResyncing else { return }
+        isResyncing = true
+        defer { isResyncing = false }
+        // All-or-nothing: if we're offline, keep the current screen rather
+        // than blanking it.
+        guard let tasks = await fetchListIfOK(DailyTask.self),
+              let habits = await fetchListIfOK(Habit.self),
+              let goals = await fetchListIfOK(FutureGoal.self),
+              let bucket = await fetchListIfOK(BucketItem.self),
+              let captures = await fetchListIfOK(FocusTask.self) else { return }
+        apiTasks = tasks
+        apiHabits = habits
+        apiGoals = goals
+        apiBucket = bucket
+        apiCaptures = captures
+        rebuild()
     }
 
     /// Recomputes every published view model from the backing records.
@@ -370,7 +440,7 @@ final class MONUStore: ObservableObject {
         let todayKey = Self.dateKey(Date())
 
         tasks = apiTasks
-            .filter { calendar.isDateInToday($0.date.foundationDate) }
+            .filter { calendar.isDateInToday($0.localDay) }
             .sorted { Self.taskSortKey($0) < Self.taskSortKey($1) }
             .map { api in
                 MONUTask(
@@ -464,15 +534,15 @@ final class MONUStore: ObservableObject {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d"
         return apiTasks
-            .filter { month.contains($0.date.foundationDate) }
+            .filter { month.contains($0.localDay) }
             .sorted {
-                let l = $0.date.foundationDate, r = $1.date.foundationDate
+                let l = $0.localDay, r = $1.localDay
                 return l == r ? Self.taskSortKey($0) < Self.taskSortKey($1) : l < r
             }
             .map { api in
                 MONUMonthTask(
                     id: api.id,
-                    dayLabel: formatter.string(from: api.date.foundationDate),
+                    dayLabel: formatter.string(from: api.localDay),
                     title: api.text,
                     done: api.done ?? false,
                     priority: MONUTaskPriority(rawValue: api.duration ?? "") ?? .med
@@ -487,15 +557,15 @@ final class MONUStore: ObservableObject {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE"
         return apiTasks
-            .filter { week.contains($0.date.foundationDate) }
+            .filter { week.contains($0.localDay) }
             .sorted {
-                let l = $0.date.foundationDate, r = $1.date.foundationDate
+                let l = $0.localDay, r = $1.localDay
                 return l == r ? Self.taskSortKey($0) < Self.taskSortKey($1) : l < r
             }
             .map { api in
                 MONUMonthTask(
                     id: api.id,
-                    dayLabel: formatter.string(from: api.date.foundationDate),
+                    dayLabel: formatter.string(from: api.localDay),
                     title: api.text,
                     done: api.done ?? false,
                     priority: MONUTaskPriority(rawValue: api.duration ?? "") ?? .med
@@ -557,12 +627,12 @@ final class MONUStore: ObservableObject {
         apiTasks[j].done = !(apiTasks[j].done ?? false)
         let record = apiTasks[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     func addTask(_ title: String, priority: MONUTaskPriority, on date: Date = Date(), time: String? = nil) {
         let record = DailyTask(
-            date: Temporal.Date(date, timeZone: .current),
+            date: MONUStore.temporalDate(for: date),
             text: title,
             time: time,
             duration: priority.rawValue,
@@ -571,7 +641,7 @@ final class MONUStore: ObservableObject {
         )
         apiTasks.append(record)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .create(record)) }
+        persist(.create(record))
         mirrorToCalendarIfEnabled(taskID: record.id, title: title, date: date, time: time)
     }
 
@@ -579,7 +649,7 @@ final class MONUStore: ObservableObject {
         guard let j = apiTasks.firstIndex(where: { $0.id == id }) else { return }
         let record = apiTasks.remove(at: j)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .delete(record)) }
+        persist(.delete(record))
         removeMirroredEvent(taskID: id)
     }
 
@@ -639,33 +709,85 @@ final class MONUStore: ObservableObject {
         }
     }
 
+    // MARK: Task time ("h:mm a") storage format
+
+    /// Task times are stored as "h:mm a" text. Always write them with a fixed
+    /// English locale so "AM"/"PM" survive any device language or region.
+    nonisolated static let storedTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "h:mm a"
+        return f
+    }()
+
+    /// Same pattern in the device locale — only for reading times saved by
+    /// older builds that used the device locale (e.g. "上午10:00").
+    nonisolated private static let legacyTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "h:mm a"
+        return f
+    }()
+
+    /// Stored task time → (hour, minute), tolerant of legacy formats.
+    nonisolated static func parseTaskTime(_ raw: String) -> (hour: Int, minute: Int)? {
+        guard let parsed = storedTimeFormatter.date(from: raw) ?? legacyTimeFormatter.date(from: raw) else { return nil }
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+        guard let hour = comps.hour, let minute = comps.minute else { return nil }
+        return (hour, minute)
+    }
+
     /// "h:mm a" + a calendar day → concrete Date.
     static func combine(date: Date, time: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        guard let parsed = formatter.date(from: time) else { return nil }
-        let timeComps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+        guard let t = parseTaskTime(time) else { return nil }
         var comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        comps.hour = timeComps.hour
-        comps.minute = timeComps.minute
+        comps.hour = t.hour
+        comps.minute = t.minute
         return Calendar.current.date(from: comps)
     }
 
     /// Timed tasks come first, in clock order; untimed keep manual order.
     private static func taskSortKey(_ api: DailyTask) -> (Int, Int) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        if let raw = api.time, let parsed = formatter.date(from: raw) {
-            let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
-            return ((comps.hour ?? 0) * 60 + (comps.minute ?? 0), api.order ?? 0)
+        if let raw = api.time, let t = parseTaskTime(raw) {
+            return (t.hour * 60 + t.minute, api.order ?? 0)
         }
         return (Int.max, api.order ?? 0)
+    }
+
+    // MARK: Task dates (AWSDate)
+
+    /// Amplify's `Temporal.Date` ignores the time zone it's given and keeps
+    /// midnight *UTC* of whatever instant it receives, so passing a local
+    /// date straight in shifts tasks onto the wrong day. These two helpers
+    /// treat the stored value as a plain calendar day (year-month-day).
+    nonisolated private static let gregorianUTC: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    nonisolated private static var gregorianLocal: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        return c
+    }
+
+    /// Local calendar day → the AWSDate for that same year-month-day.
+    nonisolated static func temporalDate(for localDate: Date) -> Temporal.Date {
+        let comps = gregorianLocal.dateComponents([.year, .month, .day], from: localDate)
+        let utcMidnight = gregorianUTC.date(from: comps) ?? localDate
+        return Temporal.Date(utcMidnight, timeZone: .utc)
+    }
+
+    /// AWSDate → local midnight of that same year-month-day.
+    nonisolated static func localDay(_ date: Temporal.Date) -> Date {
+        let comps = gregorianUTC.dateComponents([.year, .month, .day], from: date.foundationDate)
+        return gregorianLocal.date(from: comps) ?? date.foundationDate
     }
 
     /// Tasks scheduled on any calendar day — powers the tappable dates.
     func tasks(on date: Date) -> [MONUTask] {
         apiTasks
-            .filter { calendar.isDate($0.date.foundationDate, inSameDayAs: date) }
+            .filter { calendar.isDate($0.localDay, inSameDayAs: date) }
             .sorted { Self.taskSortKey($0) < Self.taskSortKey($1) }
             .map { api in
                 MONUTask(
@@ -689,7 +811,7 @@ final class MONUStore: ObservableObject {
         apiHabits[j].log = Self.encodeLog(log)
         let record = apiHabits[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     func toggleDreamHabit(dreamID: String, habitID: String) {
@@ -701,14 +823,14 @@ final class MONUStore: ObservableObject {
         apiHabits[j].name = title
         let record = apiHabits[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     func deleteHabit(_ id: String) {
         guard let j = apiHabits.firstIndex(where: { $0.id == id }) else { return }
         let record = apiHabits.remove(at: j)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .delete(record)) }
+        persist(.delete(record))
     }
 
     /// Adds a habit; pass a `dreamID` to attach it to a dream, or nil for a
@@ -723,17 +845,19 @@ final class MONUStore: ObservableObject {
         )
         apiHabits.append(record)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .create(record)) }
+        persist(.create(record))
     }
 
     // MARK: Dreams
 
-    func addDream(_ title: String, timeframe: String) {
+    @discardableResult
+    func addDream(_ title: String, timeframe: String) -> String {
         let meta = MONUDreamMeta(tf: timeframe.isEmpty ? "Someday" : timeframe, why: "Because it matters to me.", icon: "spark")
         let record = FutureGoal(category: meta.encoded(), title: title, done: false)
         apiGoals.append(record)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .create(record)) }
+        persist(.create(record))
+        return record.id
     }
 
     func updateDream(_ id: String, title: String, timeframe: String, why: String) {
@@ -746,7 +870,7 @@ final class MONUStore: ObservableObject {
         apiGoals[j].category = meta.encoded()
         let record = apiGoals[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     /// Removes a dream and the habits that belonged to it.
@@ -756,11 +880,9 @@ final class MONUStore: ObservableObject {
         let orphans = apiHabits.filter { $0.plan == "dream:\(id)" }
         apiHabits.removeAll { $0.plan == "dream:\(id)" }
         rebuild()
-        Task {
-            _ = try? await Amplify.API.mutate(request: .delete(record))
-            for habit in orphans {
-                _ = try? await Amplify.API.mutate(request: .delete(habit))
-            }
+        persist(.delete(record))
+        for habit in orphans {
+            persist(.delete(habit))
         }
     }
 
@@ -772,7 +894,7 @@ final class MONUStore: ObservableObject {
         apiGoals[j].category = meta.encoded()
         let record = apiGoals[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     // MARK: Bucket
@@ -783,14 +905,14 @@ final class MONUStore: ObservableObject {
         bucket[i].done.toggle()
         apiBucket[j].done = bucket[i].done
         let record = apiBucket[j]
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     func addBucket(_ title: String, category: MONUBucketCategory, note: String) {
         let record = BucketItem(text: title, category: category.rawValue, link: note.isEmpty ? nil : note, done: false)
         apiBucket.append(record)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .create(record)) }
+        persist(.create(record))
     }
 
     func updateBucket(_ id: String, title: String, category: MONUBucketCategory, note: String) {
@@ -800,14 +922,14 @@ final class MONUStore: ObservableObject {
         apiBucket[j].link = note.isEmpty ? nil : note
         let record = apiBucket[j]
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .update(record)) }
+        persist(.update(record))
     }
 
     func deleteBucket(_ id: String) {
         guard let j = apiBucket.firstIndex(where: { $0.id == id }) else { return }
         let record = apiBucket.remove(at: j)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .delete(record)) }
+        persist(.delete(record))
     }
 
     // MARK: Quick capture
@@ -820,10 +942,10 @@ final class MONUStore: ObservableObject {
         case .dream:
             addDream(text, timeframe: "Someday")
         case .idea:
-            let record = FocusTask(title: text, date: Temporal.Date(Date(), timeZone: .current), done: false)
+            let record = FocusTask(title: text, date: MONUStore.temporalDate(for: Date()), done: false)
             apiCaptures.append(record)
             rebuild()
-            Task { _ = try? await Amplify.API.mutate(request: .create(record)) }
+            persist(.create(record))
         }
     }
 
@@ -831,7 +953,7 @@ final class MONUStore: ObservableObject {
         guard let j = apiCaptures.firstIndex(where: { $0.id == id }) else { return }
         let record = apiCaptures.remove(at: j)
         rebuild()
-        Task { _ = try? await Amplify.API.mutate(request: .delete(record)) }
+        persist(.delete(record))
     }
 
     // MARK: Calendar
@@ -901,8 +1023,10 @@ final class MONUStore: ObservableObject {
             fetched += (try? await googleCal.fetchEvents(from: start, to: end)) ?? []
         }
 
+        // Locale-aware short time: "2:00 PM" or "14:00", never a bare "2:00".
         let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm"
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
         var byDay: [String: [MONUEvent]] = [:]
         for event in fetched.mergedDeduping().sorted(by: { $0.start < $1.start }) {
             let mapped = MONUEvent(
@@ -952,7 +1076,13 @@ final class MONUStore: ObservableObject {
     @Published var focusEndDate: Date?
     @Published var focusPausedRemaining: Int = 0
 
-    var focusIsRunning: Bool { focusEndDate != nil }
+    /// The countdown reached zero (the session stays open to show "complete").
+    var focusIsComplete: Bool {
+        guard let end = focusEndDate else { return false }
+        return end.timeIntervalSinceNow <= 0.5
+    }
+
+    var focusIsRunning: Bool { focusEndDate != nil && !focusIsComplete }
 
     var focusRemaining: Int {
         if let end = focusEndDate {
@@ -961,31 +1091,50 @@ final class MONUStore: ObservableObject {
         return focusPausedRemaining
     }
 
+    private static let focusNotificationID = "monu_focus_complete"
+
     func startFocus(_ title: String) {
         focusTitle = title
         focusPausedRemaining = focusTotal
         focusEndDate = Date().addingTimeInterval(TimeInterval(focusTotal))
+        scheduleFocusNotification()
     }
 
     func pauseFocus() {
+        guard focusIsRunning else { return }
         focusPausedRemaining = focusRemaining
         focusEndDate = nil
+        cancelFocusNotification()
     }
 
     func resumeFocus() {
         guard focusTitle != nil, focusPausedRemaining > 0 else { return }
         focusEndDate = Date().addingTimeInterval(TimeInterval(focusPausedRemaining))
+        scheduleFocusNotification()
+    }
+
+    /// Play button: pause/resume, or go again once a session has finished.
+    func toggleFocus() {
+        if focusIsRunning {
+            pauseFocus()
+        } else if focusIsComplete {
+            startFocus(focusTitle ?? "Deep focus")
+        } else {
+            resumeFocus()
+        }
     }
 
     func resetFocus() {
         focusPausedRemaining = focusTotal
         focusEndDate = nil
+        cancelFocusNotification()
     }
 
     func endFocus() {
         focusTitle = nil
         focusEndDate = nil
         focusPausedRemaining = 0
+        cancelFocusNotification()
     }
 
     /// Changing the length restarts the countdown at the new duration.
@@ -995,7 +1144,36 @@ final class MONUStore: ObservableObject {
         focusPausedRemaining = focusTotal
         if focusIsRunning {
             focusEndDate = Date().addingTimeInterval(TimeInterval(focusTotal))
+            scheduleFocusNotification()
+        } else if focusIsComplete {
+            // A finished session goes back to "ready" at the new length.
+            focusEndDate = nil
         }
+    }
+
+    /// Local notification for when the timer ends while MONU is in the
+    /// background (in the foreground the overlay/chip show "complete").
+    private func scheduleFocusNotification() {
+        guard let end = focusEndDate else { return }
+        let interval = end.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        let title = focusTitle
+        Task {
+            let center = UNUserNotificationCenter.current()
+            // Only prompts the first time; afterwards returns the saved choice.
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Focus session complete ✨"
+            content.body = title.map { "Nice work on “\($0)”. Take a breath." } ?? "Nice work. Take a breath."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            center.removePendingNotificationRequests(withIdentifiers: [Self.focusNotificationID])
+            try? await center.add(UNNotificationRequest(identifier: Self.focusNotificationID, content: content, trigger: trigger))
+        }
+    }
+
+    private func cancelFocusNotification() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.focusNotificationID])
     }
 
     // MARK: Settings toggles
@@ -1037,7 +1215,7 @@ final class MONUStore: ObservableObject {
     private func overallStreak() -> Int {
         var doneDays = Set<String>()
         for task in apiTasks where task.done == true {
-            doneDays.insert(Self.dateKey(task.date.foundationDate))
+            doneDays.insert(Self.dateKey(task.localDay))
         }
         for habit in apiHabits {
             for (key, value) in Self.parseLog(habit.log) where value {
@@ -1057,7 +1235,7 @@ final class MONUStore: ObservableObject {
     }
 
     private func tasksProgress(on date: Date) -> Double {
-        let dayTasks = apiTasks.filter { calendar.isDate($0.date.foundationDate, inSameDayAs: date) }
+        let dayTasks = apiTasks.filter { calendar.isDate($0.localDay, inSameDayAs: date) }
         guard !dayTasks.isEmpty else { return 0 }
         return Double(dayTasks.filter { $0.done == true }.count) / Double(dayTasks.count)
     }
@@ -1216,6 +1394,11 @@ final class MONUStore: ObservableObject {
     }
 }
 
+extension DailyTask {
+    /// The task's calendar day as local midnight — see `MONUStore.localDay`.
+    var localDay: Date { MONUStore.localDay(date) }
+}
+
 // MARK: - Account deletion
 
 /// Wipes every record the user owns before the Cognito account is deleted.
@@ -1234,9 +1417,10 @@ enum MONUAccountDeleter {
 
     private static func deleteAll<M: Model>(_ type: M.Type) async throws {
         let result = try await Amplify.API.query(request: .list(type))
-        guard case .success(let items) = result else { return }
+        let items = try result.get()
         for item in items {
-            _ = try await Amplify.API.mutate(request: .delete(item))
+            let deleted = try await Amplify.API.mutate(request: .delete(item))
+            if case .failure(let error) = deleted { throw error }
         }
     }
 }

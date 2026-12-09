@@ -21,7 +21,9 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
 
     // Initial restore gate
     private var didFinishInitialRestore = false
-    private var initContinuation: CheckedContinuation<Void, Never>?
+    /// Everyone waiting for the initial restore. A single slot meant a
+    /// second concurrent refresh overwrote the first, which then waited forever.
+    private var initWaiters: [CheckedContinuation<Void, Never>] = []
 
     // MARK: - Init
     override init() {
@@ -31,8 +33,9 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
             await restorePreviousSignIn()    // 2) silently restore
             await reflectCurrentUserState()  // 3) update flags from currentUser
             didFinishInitialRestore = true
-            initContinuation?.resume()
-            initContinuation = nil
+            let waiters = initWaiters
+            initWaiters.removeAll()
+            waiters.forEach { $0.resume() }
         }
     }
 
@@ -40,7 +43,7 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
     func waitForInitialRestore() async {
         if didFinishInitialRestore { return }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            self.initContinuation = cont
+            self.initWaiters.append(cont)
         }
     }
 
