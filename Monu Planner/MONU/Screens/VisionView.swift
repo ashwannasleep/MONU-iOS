@@ -20,6 +20,7 @@ struct VisionView: View {
     @State private var mandalaDreamID: String?
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -33,6 +34,7 @@ struct VisionView: View {
 
                 dreamsHeader
                     .padding(.bottom, 12)
+                    .id("dreams")
 
                 Group {
                     if showMandala {
@@ -59,6 +61,11 @@ struct VisionView: View {
             if openDreamID == nil {
                 openDreamID = store.dreams.first?.id
             }
+            #if DEBUG
+            // Screenshots: start at the dreams grid.
+            if showMandala { proxy.scrollTo("dreams", anchor: .top) }
+            #endif
+        }
         }
     }
 

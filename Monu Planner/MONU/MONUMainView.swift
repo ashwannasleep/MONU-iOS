@@ -17,7 +17,14 @@ struct MONUMainView: View {
         #endif
         return .today
     }()
-    @State private var todayScope: MONUTodayScope = .day
+    @State private var todayScope: MONUTodayScope = {
+        #if DEBUG
+        if let raw = MONUDebugArgs.value("-monuScope"), let scope = MONUTodayScope(rawValue: raw) {
+            return scope
+        }
+        #endif
+        return .day
+    }()
     @State private var showCapture = false
     @State private var showVisionEditor = false
     @State private var addSheet: MONUAddSheetKind?
@@ -52,6 +59,25 @@ struct MONUMainView: View {
                 focusResumeChip
             }
         }
+        .overlay {
+            // A strip of paper behind the status bar, so scrolled pages
+            // don't run under the clock.
+            GeometryReader { proxy in
+                let top = proxy.safeAreaInsets.top
+                LinearGradient(
+                    stops: [
+                        .init(color: store.theme.background, location: 0),
+                        .init(color: store.theme.background, location: top / (top + 8)),
+                        .init(color: store.theme.background.opacity(0), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: top + 8)
+                .offset(y: -top)
+            }
+            .allowsHitTesting(false)
+        }
         .overlay(alignment: .top) {
             if let message = store.syncError {
                 syncErrorBanner(message)
@@ -73,6 +99,14 @@ struct MONUMainView: View {
                store.visionStatement.isEmpty, store.dreams.isEmpty {
                 showSetup = true
             }
+            #if DEBUG
+            // Screenshots: open one of the planning sheets on launch.
+            switch MONUDebugArgs.value("-monuOpen") {
+            case "review": showReview = true
+            case "monthGoals": showMonthGoals = true
+            default: break
+            }
+            #endif
         }
         .onChange(of: scenePhase) { _, phase in
             // Calendars change outside the app — refresh whenever we return.
@@ -242,3 +276,14 @@ struct MONUMainView: View {
     MONUMainView()
         .environmentObject(AuthenticationManager())
 }
+
+#if DEBUG
+/// Launch arguments for screenshots and previews (`-monuScope Week`).
+enum MONUDebugArgs {
+    static func value(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+}
+#endif

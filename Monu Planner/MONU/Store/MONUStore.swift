@@ -381,6 +381,10 @@ final class MONUStore: ObservableObject {
         apiGoals = [
             FutureGoal(id: "preview-dream-run", category: "{\"tf\":\"By October\",\"why\":\"I want to finish something hard.\",\"icon\":\"mountain\"}", title: "Run a half marathon", done: false),
             FutureGoal(id: "preview-dream-book", category: "{\"tf\":\"This year\",\"why\":\"I have wanted to since I was a kid.\",\"icon\":\"note\"}", title: "Write my first book", done: false),
+            FutureGoal(id: "preview-dream-japanese", category: "{\"tf\":\"By summer\",\"why\":\"\",\"icon\":\"compass\"}", title: "Speak basic Japanese", done: false),
+            FutureGoal(id: "preview-dream-kyoto", category: "{\"tf\":\"Spring\",\"why\":\"\",\"icon\":\"heart\"}", title: "Take Mom to Kyoto", done: false),
+            FutureGoal(id: "preview-dream-home", category: "{\"tf\":\"In two years\",\"why\":\"\",\"icon\":\"seed\"}", title: "Save for a home", done: false),
+            FutureGoal(id: "preview-dream-cook", category: "{\"tf\":\"This year\",\"why\":\"\",\"icon\":\"leaf\"}", title: "Cook most nights", done: false),
         ]
 
         apiBucket = [
@@ -399,6 +403,23 @@ final class MONUStore: ObservableObject {
             MONUTask(id: "p3", title: "Plan next week", time: nil, priority: .med, done: false, pomo: true),
         ]
         streak = 21
+
+        // A few calendar entries, so the schedule isn't empty and nothing
+        // asks for real calendar access.
+        func event(_ id: String, _ time: String, _ title: String, _ hex: UInt) -> MONUEvent {
+            MONUEvent(id: id, time: time, title: title, color: Color(hex: hex), source: "Calendar")
+        }
+        func key(_ offset: Int) -> String {
+            Self.dateKey(calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+        }
+        eventsByDay = [
+            key(0): [event("e1", "9:30 AM", "Design review", 0x5C7C8C),
+                     event("e2", "12:30 PM", "Lunch with Lena", 0x71875F)],
+            key(1): [event("e3", "8:00 AM", "Dentist", 0x8A6480)],
+            key(3): [event("e4", "6:30 PM", "Yoga", 0x71875F)],
+        ]
+        events = eventsByDay[key(0)] ?? []
+        buildMonth()
     }
     #endif
 
@@ -1015,6 +1036,8 @@ final class MONUStore: ObservableObject {
     }
 
     func refreshEvents() async {
+        // Preview data brings its own events and never asks for access.
+        guard !isPreviewData else { return }
         guard calLinked else {
             events = []
             eventsByDay = [:]
