@@ -1,58 +1,61 @@
 # MONU Planner (iOS)
 
-A thoughtfully designed personal planning app that helps users organize goals, habits, and daily focus — built with a strong emphasis on **UX clarity**, **real-world state handling**, and **production-ready architecture**.
+A planner for iPhone that looks and works like a paper one: today's page, the week, the month, and the dreams your daily habits add up to.
 
-## Overview
+[MONU on the App Store](https://apps.apple.com/app/id6749670778) · iOS 18 or later
 
-MONU is a personal planning companion designed to support intentional goal-setting and daily execution without overwhelming the user.  
-The app focuses on clarity, calm visual structure, and predictable behavior across empty, loading, and failure states.
+## What's in the app
 
-This repository contains the **native iOS implementation** of MONU, built with SwiftUI and backed by AWS services.
+- **Today.** Tasks with a time and priority, habits to check off, and this week's focus. Switch to Week for a two-page spread or Month for the calendar and its to-dos. Swipe to turn pages.
+- **Vision.** A vision statement and your dreams, each with the habits that move it forward, shown as a list or a 3×3 grid. Monthly goals, a weekly review on Sundays, and a year in review.
+- **Bucket.** A bucket list.
+- **Focus timer.** Start one from any task.
+- **Calendars.** Apple Calendar and Google Calendar events show on Today. Timed tasks can be added to Apple Calendar.
+- **Reminders.** Optional: the weekly review on Sunday evening, and a nudge at the start of each month.
+- **Widget.** "MONU Today" on the Home Screen.
+- **Sync.** Sign in with email; tasks, habits, dreams and plans sync to your account.
 
-## Key Features
+## Build
 
-- Daily planning with time-aware tasks
-- Habit tracking with progress visualization
-- Yearly goals and future vision planning
-- Pomodoro-style focus sessions
-- Calm, minimal UI inspired by physical planners
-- Persistent user data across sessions
+Needs Xcode 16 or later.
 
-## UX & Product Focus
+1. Open `Monu Planner.xcodeproj`. Xcode fetches the Swift packages (Amplify Swift, Google Sign-In) the first time.
+2. Choose the **Monu Planner** scheme and run.
 
-This project prioritizes how the app behaves when things are *not* ideal:
+`amplifyconfiguration.json` and `awsconfiguration.json` are committed. They hold the API endpoint and the Cognito pool and client IDs, no secrets, and Xcode Cloud builds from them.
 
-- Clear empty states for first-time users
-- Explicit loading and saving feedback
-- Graceful error handling and recovery
-- Predictable navigation and state transitions
-- Interfaces designed to reduce cognitive load
+## Project layout
 
-The goal is not feature density, but **trust and usability**.
+```
+Monu Planner/            App target: sign-in, calendar providers, notifications
+  MONU/Screens/          Today, Vision, Bucket, Settings, add and edit sheets
+  MONU/Store/            MONUStore, planning rhythm, account sync
+  MONU/DesignSystem/     Paper theme, tab bar, shared controls
+MonuWidget/              Home Screen widget
+amplify/                 Amplify backend: GraphQL schema, Cognito
+AppStore/                App Store screenshot composer
+```
 
 ## Architecture
 
-- **UI**: SwiftUI with modular, reusable views
-- **State Management**: ViewModels with clear separation of concerns
-- **Authentication**: AWS Cognito
-- **Data Layer**: AWS Amplify + GraphQL
-- **Persistence**: Cloud-backed user data (no local-only assumptions)
+- SwiftUI throughout.
+- `MONUStore` holds tasks, habits, dreams and goals, and saves each change through the Amplify GraphQL API (AppSync).
+- Sign-in uses Amazon Cognito through Amplify Auth.
+- The planning rhythm (vision, monthly goals, reviews) is kept on the device and synced to the account (`MONUPlanSync.swift`).
+- Apple Calendar goes through EventKit; Google Calendar through its REST API after Google Sign-In.
 
-The codebase is structured to support incremental feature growth without rewriting core flows.
+## App Store screenshots
 
-## Tech Stack
+Debug builds take launch arguments that load sample data and save nothing:
 
-- SwiftUI
-- AWS Amplify
-- Cognito (Auth)
-- GraphQL API
-- Cloud-backed storage
-- Modular MVVM-style architecture
+| Argument | Opens |
+| --- | --- |
+| `-monuUIPreview` | Sample data (required for the others) |
+| `-monuScope Week` / `Month` | Today in Week or Month view |
+| `-monuTab Vision -monuMandala` | Vision, scrolled to the dreams grid |
+| `-monuOpen review` / `monthGoals` | Weekly review or monthly goals sheet |
 
-## Status
-
-MONU is an active, evolving product.  
-Features are added iteratively with an emphasis on stability, UX consistency, and real-world usage patterns.
+Capture on the iPhone 16 Pro Max simulator into `AppStore/raw/`, then run `swift AppStore/compose.swift` to write the 1320×2868 images.
 
 ## Related Work
 
