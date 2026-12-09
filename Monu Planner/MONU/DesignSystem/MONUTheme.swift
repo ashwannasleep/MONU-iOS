@@ -100,10 +100,6 @@ struct MONUTheme {
         isDark ? Color(hex: 0x1A1712) : Color(hex: 0xF6F2E9)
     }
 
-    var backgroundSecondary: Color {
-        isDark ? Color(hex: 0x221E18) : Color(hex: 0xEFE9DC)
-    }
-
     var surface: Color {
         isDark ? Color(hex: 0x26221B) : .white
     }
@@ -146,10 +142,6 @@ struct MONUTheme {
 
     var sage: Color {
         isDark ? Color(hex: 0x86A06F) : Color(hex: 0x6E885A)
-    }
-
-    var cardShadow: Color {
-        Color(red: 74 / 255, green: 60 / 255, blue: 40 / 255).opacity(isDark ? 0.35 : 0.07)
     }
 
     var tabBarBackground: Color {
@@ -256,7 +248,7 @@ enum MONUIconName: String {
     case plus, check, chevR, chevD, sun, moon, flame, timer, spark, bell, link
     case pencil, mountain, heart, seed, compass, bag, leaf, clock, calLink, play, note
     case bulb, x, repeatIcon, arrowR, trash, person, doorOut
-    case grid, listIcon, chevL
+    case grid, listIcon, chevL, flag
 }
 
 struct MONUIcon: View {
@@ -297,7 +289,7 @@ struct MONUIcon: View {
         case .moon: "moon"
         case .flame: "flame.fill"
         case .timer: "timer"
-        case .spark: "sparkles"
+        case .spark: "asterisk"
         case .bell: "bell"
         case .link: "link"
         case .pencil: "pencil"
@@ -321,6 +313,7 @@ struct MONUIcon: View {
         case .grid: "square.grid.3x3"
         case .listIcon: "list.bullet"
         case .chevL: "chevron.left"
+        case .flag: "flag"
         }
     }
 }
@@ -328,8 +321,8 @@ struct MONUIcon: View {
 #Preview("MONU Theme Tokens") {
     let theme = MONUTheme(isDark: false, accentName: .blue)
     VStack(alignment: .leading, spacing: 12) {
-        MONUEyebrow(text: "Today's intention", accentTint: true)
-        Text("Move with calm")
+        MONUEyebrow(text: "Focus", accentTint: true)
+        Text("Finish chapter two")
             .font(theme.serif(19, weight: .medium))
             .foregroundStyle(theme.ink)
     }

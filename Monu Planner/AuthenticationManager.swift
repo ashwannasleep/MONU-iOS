@@ -10,16 +10,6 @@ final class AuthenticationManager: ObservableObject {
     @Published var displayName: String? = nil
     @Published var userEmail: String? = nil
     @Published var isSigningOut = false   // NEW
-    @Published var shouldPresentLogin = false // Trigger UI to show login when forced sign-out
-
-    /// Centralized handler to react to expired/invalid tokens and force logout
-    func handleAuthenticationFailure(reason: String? = nil) async {
-        print("🔐 Auth failure detected, forcing sign-out. Reason: \(reason ?? "unknown")")
-        await signOut()
-        await MainActor.run {
-            self.shouldPresentLogin = true
-        }
-    }
 
     // MARK: - Session / status
     func checkAuthenticationStatus() async {
@@ -54,7 +44,6 @@ final class AuthenticationManager: ObservableObject {
                     self.isAuthenticated = false
                     self.currentUser = nil
                     self.displayName = nil
-                    self.shouldPresentLogin = true
                 }
             }
         } catch {
@@ -68,50 +57,6 @@ final class AuthenticationManager: ObservableObject {
                 self.hasError = true
             }
         }
-    }
-
-    func restoreSession() async {
-        print("🔄 Attempting to restore session...")
-        do {
-            let session = try await Amplify.Auth.fetchAuthSession()
-            if session.isSignedIn {
-                let user = try await Amplify.Auth.getCurrentUser()
-                let storedName = UserDefaults.standard.string(forKey: "monu_name")
-
-                if user.username.contains("@") {
-                    UserDefaults.standard.set(user.username, forKey: "user_email")
-                    print("📧 Stored email from username: \(user.username)")
-                }
-                await fetchAndStoreEmail()
-
-                await MainActor.run {
-                    self.isAuthenticated = true
-                    self.currentUser = user
-                    self.displayName = storedName
-                    print("✅ Session restored successfully")
-                }
-
-            } else {
-                await MainActor.run {
-                    self.isAuthenticated = false
-                    print("❌ No valid session to restore")
-                }
-            }
-        } catch {
-            // Same as checkAuthenticationStatus: don't destroy a keychain
-            // session over a transient error.
-            print("❌ Session restoration failed (leaving session untouched): \(error)")
-        }
-    }
-
-    func saveDisplayName(_ name: String) {
-        UserDefaults.standard.set(name, forKey: "monu_name")
-        displayName = name
-    }
-
-    func clearError() {
-        hasError = false
-        errorMessage = ""
     }
 
     // MARK: - Helpers
@@ -160,7 +105,6 @@ final class AuthenticationManager: ObservableObject {
         }
         await MainActor.run {
             isSigningOut = false
-            shouldPresentLogin = true
         }
     }
 }

@@ -59,6 +59,8 @@ struct MONUMonthCell: Identifiable {
     let progress: Double
     let hasDot: Bool
     var hasEvent: Bool = false
+    var tasks: Int = 0
+    var tasksDone: Int = 0
 }
 
 struct MONUMonthTask: Identifiable {
@@ -339,6 +341,11 @@ final class MONUStore: ObservableObject {
             Habit(name: "Morning walk", icon: "leaf", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(11)),
             Habit(name: "Read 10 pages", icon: "book", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(5)),
             Habit(name: "Meditate", icon: "sparkles", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], log: dayKeyLog(20)),
+            Habit(name: "Run 3× a week", days: ["Mon","Wed","Sat"], plan: "dream:preview-dream-run", log: dayKeyLog(8)),
+            Habit(name: "Stretch after runs", days: ["Mon","Wed","Sat"], plan: "dream:preview-dream-run"),
+            Habit(name: "Sleep by 10:30", days: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], plan: "dream:preview-dream-run", log: dayKeyLog(3)),
+            Habit(name: "Write 300 words", days: ["Mon","Tue","Wed","Thu","Fri"], plan: "dream:preview-dream-book", log: dayKeyLog(6)),
+            Habit(name: "Outline one chapter", days: ["Sun"], plan: "dream:preview-dream-book"),
         ]
 
         apiTasks = [
@@ -346,10 +353,23 @@ final class MONUStore: ObservableObject {
             DailyTask(date: today, text: "Stretch for 10 minutes", time: "6:00 PM", duration: "low", order: 2, done: false),
             DailyTask(date: today, text: "Plan next week", duration: "med", order: 3, done: false),
         ]
+        func day(_ offset: Int) -> Temporal.Date {
+            MONUStore.temporalDate(for: calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+        }
+        apiTasks += [
+            DailyTask(date: day(-6), text: "Call the dentist", duration: "low", order: 1, done: true),
+            DailyTask(date: day(-4), text: "Draft chapter one", duration: "high", order: 1, done: true),
+            DailyTask(date: day(-4), text: "Long run, 10 km", duration: "med", order: 2, done: true),
+            DailyTask(date: day(-2), text: "Groceries", duration: "low", order: 1, done: false),
+            DailyTask(date: day(2), text: "Mom's birthday dinner", time: "7:00 PM", duration: "high", order: 1, done: false),
+            DailyTask(date: day(5), text: "Book flights", duration: "med", order: 1, done: false),
+            DailyTask(date: day(5), text: "Edit chapter one", duration: "med", order: 2, done: false),
+            DailyTask(date: day(11), text: "Year in review", duration: "high", order: 1, done: false),
+        ]
 
         apiGoals = [
-            FutureGoal(category: "{\"tf\":\"By October\",\"why\":\"To prove consistency beats intensity.\",\"icon\":\"mountain\"}", title: "Run a half marathon", done: false),
-            FutureGoal(category: "{\"tf\":\"This year\",\"why\":\"I have stories worth telling.\",\"icon\":\"note\"}", title: "Write my first book", done: false),
+            FutureGoal(id: "preview-dream-run", category: "{\"tf\":\"By October\",\"why\":\"I want to finish something hard.\",\"icon\":\"mountain\"}", title: "Run a half marathon", done: false),
+            FutureGoal(id: "preview-dream-book", category: "{\"tf\":\"This year\",\"why\":\"I have wanted to since I was a kid.\",\"icon\":\"note\"}", title: "Write my first book", done: false),
         ]
 
         apiBucket = [
@@ -357,7 +377,7 @@ final class MONUStore: ObservableObject {
             BucketItem(text: "Learn to surf", category: "Growth", link: "Start this summer", done: false),
         ]
 
-        visionStatement = "I live with intention — calm in body, clear in mind. I create work I'm proud of and stay close to the people I love."
+        visionStatement = "Healthy and rested. Doing work I'm proud of, with time for the people I love."
         rebuild()
 
         // Drive the Today list directly so previews are deterministic
@@ -490,7 +510,7 @@ final class MONUStore: ObservableObject {
                     icon: MONUIconName(rawValue: meta?.icon ?? "") ?? .spark,
                     timeframe: meta?.tf ?? "Someday",
                     progress: Self.dreamProgress(done: goal.done ?? false, habits: linked),
-                    why: meta?.why ?? (meta == nil && !goal.category.isEmpty ? goal.category : "Because it matters to me."),
+                    why: meta?.why ?? (meta == nil && !goal.category.isEmpty ? goal.category : ""),
                     habits: linked
                 )
             }
@@ -852,7 +872,7 @@ final class MONUStore: ObservableObject {
 
     @discardableResult
     func addDream(_ title: String, timeframe: String) -> String {
-        let meta = MONUDreamMeta(tf: timeframe.isEmpty ? "Someday" : timeframe, why: "Because it matters to me.", icon: "spark")
+        let meta = MONUDreamMeta(tf: timeframe.isEmpty ? "Someday" : timeframe, why: "", icon: "spark")
         let record = FutureGoal(category: meta.encoded(), title: title, done: false)
         apiGoals.append(record)
         rebuild()
@@ -884,17 +904,6 @@ final class MONUStore: ObservableObject {
         for habit in orphans {
             persist(.delete(habit))
         }
-    }
-
-    func updateDreamWhy(_ dreamID: String, why: String) {
-        guard let j = apiGoals.firstIndex(where: { $0.id == dreamID }) else { return }
-        var meta = MONUDreamMeta.decode(apiGoals[j].category)
-            ?? MONUDreamMeta(tf: "Someday", why: "", icon: "spark")
-        meta.why = why
-        apiGoals[j].category = meta.encoded()
-        let record = apiGoals[j]
-        rebuild()
-        persist(.update(record))
     }
 
     // MARK: Bucket
@@ -1163,8 +1172,8 @@ final class MONUStore: ObservableObject {
             // Only prompts the first time; afterwards returns the saved choice.
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Focus session complete ✨"
-            content.body = title.map { "Nice work on “\($0)”. Take a breath." } ?? "Nice work. Take a breath."
+            content.title = "Focus session complete"
+            content.body = title.map { "“\($0)” · time for a break." } ?? "Time for a break."
             content.sound = .default
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
             center.removePendingNotificationRequests(withIdentifiers: [Self.focusNotificationID])
@@ -1198,8 +1207,8 @@ final class MONUStore: ObservableObject {
 
     private func scheduleDailyReminder() {
         let content = UNMutableNotificationContent()
-        content.title = "Your moment awaits"
-        content.body = "Small steps today, big dreams tomorrow. Check in with MONU."
+        content.title = "Today’s plan"
+        content.body = "Take a minute to look at today’s tasks."
         content.sound = .default
         var comps = DateComponents()
         comps.hour = 8
@@ -1254,6 +1263,17 @@ final class MONUStore: ObservableObject {
         }
     }
 
+    var isShowingCurrentMonth: Bool {
+        calendar.isDate(displayedMonth, equalTo: Date(), toGranularity: .month)
+    }
+
+    func showCurrentMonth() {
+        guard !isShowingCurrentMonth else { return }
+        displayedMonth = Date()
+        buildMonth()
+        Task { await refreshEvents() }
+    }
+
     func changeMonth(by delta: Int) {
         guard let next = calendar.date(byAdding: .month, value: delta, to: displayedMonth) else { return }
         displayedMonth = next
@@ -1290,12 +1310,15 @@ final class MONUStore: ObservableObject {
         for n in range {
             guard let date = calendar.date(from: DateComponents(year: year, month: month, day: n)) else { continue }
             let key = Self.dateKey(date)
+            let dayTasks = apiTasks.filter { calendar.isDate($0.localDay, inSameDayAs: date) }
             cells.append(MONUMonthCell(
                 day: n,
                 isToday: calendar.isDateInToday(date),
                 progress: tasksProgress(on: date),
                 hasDot: habitDays.contains(key),
-                hasEvent: !(eventsByDay[key]?.isEmpty ?? true)
+                hasEvent: !(eventsByDay[key]?.isEmpty ?? true),
+                tasks: dayTasks.count,
+                tasksDone: dayTasks.filter { $0.done == true }.count
             ))
         }
         monthCells = cells

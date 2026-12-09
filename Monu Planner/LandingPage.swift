@@ -435,56 +435,6 @@ struct MonuButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Custom Text Field
-struct CustomTextField: View {
-    let placeholder: String
-    @Binding var text: String
-    var keyboardType: KeyboardType = .default
-    var isSecure: Bool = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    enum KeyboardType { case `default`, emailAddress }
-
-    private var fieldBackgroundColor: Color {
-        colorScheme == .dark ? Color(red: 0.16, green: 0.16, blue: 0.16) : Color.white
-    }
-    private var borderColor: Color {
-        colorScheme == .dark ? Color.gray.opacity(0.5) : Color.gray.opacity(0.3)
-    }
-
-    var body: some View {
-        textFieldView
-            .font(.custom("Georgia", size: 16))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(fieldBackgroundColor)
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderColor, lineWidth: 1))
-    }
-
-    @ViewBuilder
-    private var textFieldView: some View {
-        if isSecure {
-            SecureField(placeholder, text: $text).disableAutocorrection(true)
-        } else {
-            TextField(placeholder, text: $text)
-                .disableAutocorrection(true)
-            #if canImport(UIKit)
-                .keyboardType(uiKeyboardType)
-            #endif
-        }
-    }
-
-    #if canImport(UIKit)
-    private var uiKeyboardType: UIKeyboardType {
-        switch keyboardType {
-        case .default: return .default
-        case .emailAddress: return .emailAddress
-        }
-    }
-    #endif
-}
-
 // MARK: - Pixel Letter
 struct PixelLetterView: View {
     let letter: String

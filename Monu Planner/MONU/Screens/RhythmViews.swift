@@ -57,18 +57,18 @@ struct MONURhythmPromptCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.accentSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(theme.accentColor.opacity(0.45), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.accentText.opacity(0.5), lineWidth: 1)
         }
     }
 
     private var icon: MONUIconName {
         switch prompt {
         case .setup: .compass
-        case .yearRecap: .spark
+        case .yearRecap: .note
         case .monthGoals: .today
         case .weeklyReview: .repeatIcon
         }
@@ -76,37 +76,37 @@ struct MONURhythmPromptCard: View {
 
     private var eyebrow: String {
         switch prompt {
-        case .setup: "Start here"
-        case .yearRecap(let year): "\(String(year)) in review"
-        case .monthGoals: "New month"
-        case .weeklyReview: "End of the week"
+        case .setup: "Setup"
+        case .yearRecap(let year): String(year)
+        case .monthGoals: MONURhythm.monthName(Date())
+        case .weeklyReview: "Week of \(MONURhythm.weekRangeLabel(MONURhythm.reviewWeekStart()))"
         }
     }
 
     private var title: String {
         switch prompt {
         case .setup: "Set up your year"
-        case .yearRecap: "Look back on your year"
-        case .monthGoals: "Three goals for \(MONURhythm.monthName(Date()))"
-        case .weeklyReview: "Your weekly review"
+        case .yearRecap: "Year in review"
+        case .monthGoals: "Monthly goals"
+        case .weeklyReview: "Weekly review"
         }
     }
 
     private var subtitle: String {
         switch prompt {
-        case .setup: "Four small steps: a vision, your dreams, one tiny habit and this month's goals. About three minutes."
-        case .yearRecap: "Every month, every win — on one page. Then three questions to close the year."
-        case .monthGoals: "What would make this month count? Pick three. They'll lead your Today screen."
-        case .weeklyReview: "Five minutes: what went well, what to change, and one focus for next week."
+        case .setup: "Vision, dreams, one daily habit and this month's goals."
+        case .yearRecap: "Each month on one page, then three questions to close the year."
+        case .monthGoals: "Up to three goals for this month. They show on Today."
+        case .weeklyReview: "Look back on the week and choose one focus for the next."
         }
     }
 
     private var action: String {
         switch prompt {
-        case .setup: "Begin"
-        case .yearRecap: "Open recap"
+        case .setup: "Start"
+        case .yearRecap: "Open"
         case .monthGoals: "Set goals"
-        case .weeklyReview: "Start review"
+        case .weeklyReview: "Start"
         }
     }
 }
@@ -135,7 +135,7 @@ struct MONUMonthGoalsCard: View {
                                 .foregroundStyle(theme.lineStrong)
                                 .frame(width: 26, height: 26)
                                 .overlay { MONUIcon(.plus, size: 15) }
-                            Text("Set three goals for this month")
+                            Text("Set goals for this month")
                                 .font(theme.sans(15, weight: .medium))
                                 .foregroundStyle(theme.inkTertiary)
                             Spacer()
@@ -264,7 +264,7 @@ struct MONUMonthGoalsSheet: View {
         ) {
             VStack(alignment: .leading, spacing: 6) {
                 MONUEyebrow(text: "Monthly goals", accentTint: true)
-                Text("What would make this month count?")
+                Text("Goals for \(MONURhythm.monthName(Date()))")
                     .font(theme.serif(24, weight: .medium))
                     .foregroundStyle(theme.ink)
             }
@@ -276,7 +276,7 @@ struct MONUMonthGoalsSheet: View {
                 }
             }
 
-            Text("Three is enough. Small and specific beats big and vague — you can tick them off from Today.")
+            Text("Up to three. You can check them off on Today.")
                 .font(theme.sans(13))
                 .foregroundStyle(theme.inkSecondary)
                 .lineSpacing(3)
@@ -337,7 +337,7 @@ struct MONUWeeklyReviewSheet: View {
 
             if !store.currentMonthGoals.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Month goals — any progress?")
+                    Text("Monthly goals")
                         .font(theme.serif(18, weight: .semibold))
                         .foregroundStyle(theme.ink)
                     ForEach(store.currentMonthGoals) { goal in
@@ -359,14 +359,14 @@ struct MONUWeeklyReviewSheet: View {
                 }
             }
 
-            MONUPromptBlock(question: "What went well?", placeholder: "A win, however small", text: $review.wins)
+            MONUPromptBlock(question: "What went well?", placeholder: "One thing", text: $review.wins)
             MONUPromptBlock(question: "What would you change?", placeholder: "One thing to do differently", text: $review.change)
             MONUPromptBlock(
-                question: "Next week's one focus",
+                question: "Focus for next week",
                 placeholder: "e.g. Protect the mornings for deep work",
                 text: $review.nextFocus
             )
-            Text("Your focus will lead the Today screen all next week.")
+            Text("Shown at the top of Today next week.")
                 .font(theme.sans(13))
                 .foregroundStyle(theme.inkSecondary)
                 .padding(.top, -8)
@@ -466,33 +466,31 @@ struct MONUSetupFlow: View {
     private var page: some View {
         switch step {
         case 0:
-            header("Welcome to MONU", "A planner that walks with you")
-            Text("Paper planners work because the pages set the pace — a year spread in January, a goals page each month, a weekly spread every Sunday.")
-                .font(theme.sans(16)).foregroundStyle(theme.inkSecondary).lineSpacing(4)
-            Text("MONU keeps that same rhythm, and only asks for one small thing at a time:")
+            header("MONU", "How it works")
+            Text("A paper planner has a page for the year, a page for each month and a spread for each week. MONU follows the same order and asks for one thing at a time.")
                 .font(theme.sans(16)).foregroundStyle(theme.inkSecondary).lineSpacing(4)
             VStack(spacing: 0) {
-                rhythmRow(.compass, "Once", "Your vision and dreams")
-                rhythmRow(.today, "Each month", "Three goals")
-                rhythmRow(.repeatIcon, "Each Sunday", "A five-minute review")
-                rhythmRow(.sun, "Each day", "Just today — nothing else")
-                rhythmRow(.spark, "Each December", "Your year, on one page", last: true)
+                rhythmRow(.compass, "Once", "Vision and dreams")
+                rhythmRow(.today, "Monthly", "Up to three goals")
+                rhythmRow(.repeatIcon, "Weekly", "A short review")
+                rhythmRow(.sun, "Daily", "Today's tasks and habits")
+                rhythmRow(.note, "December", "Year in review", last: true)
             }
             .background(theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(theme.line, lineWidth: 1) }
         case 1:
-            header("Step 1 · Vision", "Who are you becoming?")
-            Text("Write it in the present tense, as if it's already true. One or two sentences.")
+            header("Step 1 of 4", "Your vision")
+            Text("A few sentences about the life you want. Present tense works well.")
                 .font(theme.sans(15)).foregroundStyle(theme.inkSecondary)
             MONUPageLine(
-                placeholder: "I live with intention — calm in body, clear in mind…",
+                placeholder: "A calm, healthy life with time for the people I love.",
                 text: $vision,
                 serif: true
             )
         case 2:
-            header("Step 2 · Dreams", "What do you want this year to hold?")
-            Text("Start with up to three. Each becomes a cell around your vision in the Mandalart grid — you can add more later.")
+            header("Step 2 of 4", "Dreams for this year")
+            Text("Up to three for now. They appear around your vision in the Mandalart grid.")
                 .font(theme.sans(15)).foregroundStyle(theme.inkSecondary).lineSpacing(3)
             VStack(spacing: 18) {
                 ForEach(0..<3, id: \.self) { i in
@@ -500,13 +498,13 @@ struct MONUSetupFlow: View {
                 }
             }
         case 3:
-            header("Step 3 · One tiny habit", firstDream.isEmpty ? "What will you do every day?" : "What's one daily step toward “\(firstDream)”?")
-            Text("Make it so small you could do it on your worst day. Consistency beats intensity.")
+            header("Step 3 of 4", firstDream.isEmpty ? "One daily habit" : "A daily habit for “\(firstDream)”")
+            Text("Small enough to do on a busy day.")
                 .font(theme.sans(15)).foregroundStyle(theme.inkSecondary).lineSpacing(3)
             MONUPageLine(placeholder: "Walk 10 minutes", text: $habit, serif: true)
         case 4:
-            header("Step 4 · \(MONURhythm.monthName(Date()))", "Three goals for this month")
-            Text("What would make this month count? These lead your Today screen.")
+            header("Step 4 of 4", "Goals for \(MONURhythm.monthName(Date()))")
+            Text("Up to three. They show on Today.")
                 .font(theme.sans(15)).foregroundStyle(theme.inkSecondary)
             VStack(spacing: 18) {
                 ForEach(0..<3, id: \.self) { i in
@@ -514,8 +512,8 @@ struct MONUSetupFlow: View {
                 }
             }
         default:
-            header("You're set", "From here, MONU leads the way")
-            Text("Each day, open Today — it shows only today, led by your focus. When it's time for the next step, a card at the top will tell you.")
+            header("Done", "You're set up")
+            Text("Open Today each day. When a monthly or weekly step is due, it shows at the top.")
                 .font(theme.sans(16)).foregroundStyle(theme.inkSecondary).lineSpacing(4)
             Button {
                 reminders.toggle()
@@ -523,7 +521,7 @@ struct MONUSetupFlow: View {
                 HStack(spacing: 12) {
                     MONUIconChip(icon: .bell, tone: theme.accentText)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Remind me")
+                        Text("Reminders")
                             .font(theme.sans(15.5, weight: .semibold))
                             .foregroundStyle(theme.ink)
                         Text("Sundays at 7 PM and the 1st of each month")
@@ -623,8 +621,8 @@ struct MONUSetupFlow: View {
 
     private var primaryTitle: String {
         switch step {
-        case 0: "Let's begin"
-        case stepCount - 1: "Start planning"
+        case 0: "Start"
+        case stepCount - 1: "Done"
         default: currentStepEmpty ? "Skip" : "Next"
         }
     }
@@ -662,19 +660,16 @@ struct MONUYearRecapView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 26) {
                     VStack(alignment: .leading, spacing: 4) {
-                        MONUEyebrow(text: "Journey recap", accentTint: true)
+                        MONUEyebrow(text: "Year in review", accentTint: true)
                         Text(String(year))
                             .font(theme.serif(64, weight: .semibold))
                             .foregroundStyle(theme.ink)
                             .kerning(-1)
-                        Text("Your year, one month at a time.")
-                            .font(theme.serif(19).italic())
-                            .foregroundStyle(theme.inkSecondary)
                     }
                     .padding(.top, 30)
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        tile("\(recap.tasksDone)", "tasks finished", .check)
+                        tile("\(recap.tasksDone)", "tasks done", .check)
                         tile("\(recap.habitChecks)", "habit check-ins", .flame)
                         tile("\(recap.goalsMet)/\(recap.goalsSet)", "month goals met", .today)
                         tile("\(recap.weeksReviewed)", "weeks reviewed", .repeatIcon)
@@ -700,9 +695,9 @@ struct MONUYearRecapView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 18) {
-                        MONURowHead(title: "Close the year")
-                        MONUPromptBlock(question: "What are you proudest of?", placeholder: "The moment you'll remember", text: $reflection.proud)
-                        MONUPromptBlock(question: "What will you leave behind?", placeholder: "A habit, a worry, a story you tell yourself", text: $reflection.letGo)
+                        MONURowHead(title: "Reflection")
+                        MONUPromptBlock(question: "What are you proudest of?", placeholder: "", text: $reflection.proud)
+                        MONUPromptBlock(question: "What will you leave behind?", placeholder: "", text: $reflection.letGo)
                         MONUPromptBlock(question: "One word for \(String(year + 1))", placeholder: "Steady", text: $reflection.word)
                     }
                 }
@@ -790,7 +785,7 @@ struct MONUYearRecapView: View {
                 }
 
                 if month.isEmpty {
-                    Text(month.isFuture ? "Still to come" : "A quiet month")
+                    Text(month.isFuture ? "" : "No entries")
                         .font(theme.sans(13))
                         .foregroundStyle(theme.inkTertiary)
                 }

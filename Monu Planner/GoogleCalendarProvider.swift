@@ -113,21 +113,6 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         isConnected = false
     }
 
-    @discardableResult
-    func forceRefreshCache() async throws -> Bool {
-        if let user = GIDSignIn.sharedInstance.currentUser {
-            try await user.refreshTokensIfNeeded()
-            accessToken = user.accessToken.tokenString
-            isConnected = user.grantedScopes?.contains(calendarScope) ?? false
-            return true
-        }
-        // Try restore; if not, fall back to auth
-        await restorePreviousSignIn()
-        if isConnected { return true }
-        try await requestAuthorization()
-        return isConnected
-    }
-
     // MARK: - Fetch / CRUD
     func fetchEvents(from start: Date, to end: Date) async throws -> [CalendarEvent] {
         guard isConnected else { throw CalendarError.notConnected }
@@ -142,10 +127,6 @@ final class GoogleCalendarProvider: NSObject, @preconcurrency CalendarProvider, 
         return decoded.items
             .compactMap { self.mapToCalendarEvent($0) }
             .sorted { $0.start < $1.start }
-    }
-
-    func fetchEventsForDateRange(from start: Date, to end: Date) async throws -> [CalendarEvent] {
-        try await fetchEvents(from: start, to: end)
     }
 
     func add(_ event: CalendarEvent) async throws {

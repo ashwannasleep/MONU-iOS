@@ -11,20 +11,6 @@ class ThemeManager: ObservableObject {
         updateColorScheme()
     }
 
-    func toggleTheme() {
-        isDarkMode.toggle()
-        updateColorScheme()
-    }
-
-    func setTheme(_ isDark: Bool) {
-        isDarkMode = isDark
-        updateColorScheme()
-    }
-
-    func setThemeColor(_ color: ThemeColor) {
-        selectedThemeColor = color
-    }
-
     private func updateColorScheme() {
         colorScheme = isDarkMode ? .dark : .light
     }
@@ -58,17 +44,6 @@ class ThemeManager: ObservableObject {
         colorScheme == .dark ? Color(red: 0.4, green: 0.4, blue: 0.4) : Color(red: 0.08, green: 0.04, blue: 0.04)
     }
     
-    // Function to get appropriate text color for theme color backgrounds
-    func textColorForTheme(_ themeColor: ThemeColor) -> Color {
-        // For now, use a simple approach based on the theme color
-        // Light colors get dark text, dark colors get light text
-        switch themeColor {
-        case .pastelYellow, .pastelOrange, .pastelPink, .pastelBlue, .mint, .silver:
-            return Color(red: 0.1, green: 0.1, blue: 0.1) // Dark text for light colors
-        case .pastelPurple:
-            return Color.white // Light text for darker purple
-        }
-    }
 }
 
 // MARK: - Theme Colors

@@ -31,7 +31,6 @@ struct MONUSegmentedControl: View {
                             if isSelected {
                                 Capsule()
                                     .fill(theme.accentColor)
-                                    .shadow(color: theme.cardShadow, radius: 5, x: 0, y: 2)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }

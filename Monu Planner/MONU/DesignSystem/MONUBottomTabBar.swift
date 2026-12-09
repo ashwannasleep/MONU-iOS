@@ -59,7 +59,6 @@ struct MONUBottomTabBar: View {
             .overlay {
                 Capsule().stroke(theme.line, lineWidth: 1)
             }
-            .shadow(color: theme.cardShadow, radius: 15, x: 0, y: 10)
             .padding(.horizontal, 18)
             .padding(.bottom, 26)
         }
@@ -92,38 +91,7 @@ struct MONUBottomTabBar: View {
             MONUIcon(.plus, size: 26, stroke: 2.2)
                 .foregroundStyle(theme.accentInk)
                 .frame(width: 52, height: 52)
-                .background {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    theme.accentColor.opacity(0.95),
-                                    theme.accentColor,
-                                    theme.accentColor.opacity(0.85),
-                                ],
-                                center: UnitPoint(x: 0.5, y: 0.18),
-                                startRadius: 0,
-                                endRadius: 36
-                            )
-                        )
-                        .overlay {
-                            Circle()
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.5),
-                                            Color.white.opacity(0.12),
-                                            Color.clear,
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    lineWidth: 1.5
-                                )
-                                .padding(1)
-                        }
-                }
-                .shadow(color: theme.accentColor.opacity(0.44), radius: 9, x: 0, y: 6)
+                .background(Circle().fill(theme.accentColor))
                 .offset(y: -2)
         }
         .buttonStyle(MONUPressButtonStyle(scale: 0.9))

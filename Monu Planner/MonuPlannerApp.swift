@@ -5,17 +5,12 @@ import AWSAPIPlugin
 import UserNotifications
 import GoogleSignIn
 
-extension Notification.Name {
-    static let welcomeCompleted = Notification.Name("welcomeCompleted")
-}
-
 @main
 struct MonuPlannerApp: App {
     @StateObject private var authManager = AuthenticationManager()
     @StateObject private var themeManager = ThemeManager.shared
     @State private var amplifyConfigured = false
     @State private var initializationError: String?
-    @State private var hasSeenWelcome = UserDefaults.standard.bool(forKey: "hasSeenWelcome")
 
     static var hasConfiguredAmplify = false
 
@@ -43,15 +38,6 @@ struct MonuPlannerApp: App {
                 } else if !amplifyConfigured {
                     loadingView
                         .task { await configureAmplify() }
-                } else if !hasSeenWelcome {
-                    WelcomeView()
-                        .environmentObject(themeManager)
-                        .transition(.opacity)
-                        .onReceive(NotificationCenter.default.publisher(for: .welcomeCompleted)) { _ in
-                            withAnimation(.easeInOut(duration: 0.5)) {
-                                hasSeenWelcome = true
-                            }
-                        }
                 } else {
                     ContentView()
                         .environmentObject(authManager)

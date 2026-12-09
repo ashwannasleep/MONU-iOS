@@ -94,9 +94,9 @@ struct MONUCaptureSheet: View {
 
     var body: some View {
         MONUSheet(onClose: onClose) {
-            MONUSheetTitle(eyebrow: "Quick capture", title: "What's on your mind?")
+            MONUSheetTitle(eyebrow: "Quick capture", title: "Inbox")
 
-            MONUField(placeholder: "Jot it down before it floats away…", text: $text, focused: $focused, onSubmit: save)
+            MONUField(placeholder: "Write it down", text: $text, focused: $focused, onSubmit: save)
 
             HStack(spacing: 8) {
                 ForEach(MONUCaptureKind.allCases, id: \.self) { k in
@@ -441,7 +441,7 @@ struct MONUAddSheet: View {
         switch sheet {
         case .task:
             MONUFormCard {
-                MONUFormRow(icon: .spark, label: "Priority") {
+                MONUFormRow(icon: .flag, label: "Priority") {
                     priorityPicker
                 }
                 MONUFormDivider()
@@ -469,7 +469,7 @@ struct MONUAddSheet: View {
                 }
             }
         case .habit, .editHabit:
-            Text("Make it so small you could do it on your worst day — consistency beats intensity.")
+            Text("Keep it small enough to do on a busy day.")
                 .font(theme.sans(13.5))
                 .foregroundStyle(theme.inkSecondary)
                 .lineSpacing(3)
@@ -496,7 +496,7 @@ struct MONUAddSheet: View {
                     .background {
                         if on {
                             Capsule().fill(theme.surface)
-                                .shadow(color: theme.cardShadow.opacity(2), radius: 3, x: 0, y: 1)
+                                .overlay { Capsule().stroke(theme.lineStrong, lineWidth: 1) }
                         }
                     }
                 }
@@ -555,7 +555,7 @@ struct MONUAddSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             MONUEyebrow(text: "Why this matters")
                 .padding(.leading, 4)
-            TextField("Your reason — future you will read this", text: $whyText, axis: .vertical)
+            TextField("Why it matters to you", text: $whyText, axis: .vertical)
                 .font(theme.serif(16.5).italic())
                 .foregroundStyle(theme.ink)
                 .lineLimit(2...6)
@@ -615,10 +615,6 @@ struct MONUAddSheet: View {
 
     private var eyebrow: String? {
         switch sheet {
-        case .task: "What needs doing?"
-        case .dream: "What do you dream of?"
-        case .bucket(let item): item == nil ? "A someday to chase" : nil
-        case .habit: "A small, keepable habit"
         default: nil
         }
     }
@@ -753,8 +749,8 @@ struct MONUDaySheet: View {
     var body: some View {
         MONUSheet(onClose: onClose) {
             MONUSheetTitle(
-                eyebrow: Calendar.current.isDateInToday(date) ? "Today" : dateLabel,
-                title: Calendar.current.isDateInToday(date) ? "What matters today?" : "Plan this day"
+                eyebrow: dateLabel,
+                title: Calendar.current.isDateInToday(date) ? "Today" : "Plan this day"
             )
 
             HStack(spacing: 10) {
@@ -843,7 +839,7 @@ struct MONUDaySheet: View {
 
             if dayTasks.isEmpty {
                 if dayEvents.isEmpty {
-                    Text("Nothing planned yet — this day is a blank page.")
+                    Text("Nothing planned.")
                         .font(theme.serif(16))
                         .italic()
                         .foregroundStyle(theme.inkSecondary)
@@ -930,19 +926,19 @@ struct MONUVisionSheet: View {
             onCancel: onClose,
             onConfirm: save
         ) {
-            MONUEyebrow(text: "Who are you becoming?", accentTint: true)
+            MONUEyebrow(text: "Vision statement", accentTint: true)
                 .padding(.top, 4)
                 .padding(.bottom, -8)
 
             MONUTitleField(
-                placeholder: "I live with intention — calm in body, clear in mind…",
+                placeholder: "A calm, healthy life with time for the people I love.",
                 text: $text,
                 focused: $focused,
                 size: 22,
                 italic: true
             )
 
-            Text("Write it in the present tense, as if it's already true.")
+            Text("Present tense works well, as if it is already true.")
                 .font(theme.sans(13.5))
                 .foregroundStyle(theme.inkSecondary)
         }
@@ -971,14 +967,8 @@ struct MONUPomodoroOverlay: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: theme.isDark
-                    ? [Color(hex: 0x1F1B15), Color(hex: 0x171410)]
-                    : [Color(hex: 0xF6EFE2), Color(hex: 0xEBE2D1)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            theme.background
+                .ignoresSafeArea()
 
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let remaining = store.focusRemaining
@@ -1011,7 +1001,7 @@ struct MONUPomodoroOverlay: View {
                                 .kerning(1)
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
-                            Text(store.focusIsComplete ? "session complete ✨" : (store.focusIsRunning ? "breathe & focus" : "paused"))
+                            Text(store.focusIsComplete ? "session complete" : (store.focusIsRunning ? "focusing" : "paused"))
                                 .font(theme.sans(13))
                                 .foregroundStyle(theme.inkSecondary)
                         }
@@ -1047,7 +1037,6 @@ struct MONUPomodoroOverlay: View {
                                 .frame(width: 64, height: 64)
                                 .background(theme.accentColor)
                                 .clipShape(Circle())
-                                .shadow(color: theme.cardShadow, radius: 10, x: 0, y: 6)
                         }
                         .buttonStyle(.plain)
 

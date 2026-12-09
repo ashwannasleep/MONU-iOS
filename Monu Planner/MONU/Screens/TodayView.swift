@@ -94,11 +94,12 @@ struct TodayView: View {
                             stroke: 7,
                             color: theme.accentText,
                             track: theme.isDark ? Color.white.opacity(0.1) : Color.black.opacity(0.07),
-                            glow: true
+                            glow: false
                         ) {
                             if totalTasks == 0 {
-                                MONUIcon(.spark, size: 22)
-                                    .foregroundStyle(theme.accentText)
+                                Text("–")
+                                    .font(theme.serif(22, weight: .semibold))
+                                    .foregroundStyle(theme.inkTertiary)
                             } else {
                                 Text("\(Int(taskProgress * 100))")
                                     .font(theme.serif(22, weight: .semibold))
@@ -141,7 +142,7 @@ struct TodayView: View {
                 Button(action: onStartFocus) {
                     HStack(spacing: 9) {
                         MONUIcon(.timer, size: 17)
-                        Text("Start a \(store.focusTotal / 60)-min focus session")
+                        Text("Focus timer · \(store.focusTotal / 60) min")
                             .font(theme.sans(14.5, weight: .bold))
                     }
                     .foregroundStyle(theme.accentText)
@@ -172,39 +173,20 @@ struct TodayView: View {
         return ordered + store.tasks.filter(\.done)
     }
 
-    /// The intention card is the screen's focal point — accent-washed
-    /// gradient fill and an accent-tinted shadow set it apart from the
-    /// plain cards below it.
+    /// The day's summary card: same paper card as the rest, set apart
+    /// only by its position at the top.
     private func heroCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: theme.isDark
-                            ? [theme.surfaceSecondary, theme.surface]
-                            : [theme.surface, theme.accentSoft],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [theme.accentColor.opacity(theme.isDark ? 0.35 : 0.55), theme.line],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.2
-                )
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.lineStrong, lineWidth: 1)
         }
-        .shadow(color: theme.accentColor.opacity(theme.isDark ? 0.25 : 0.35), radius: 20, x: 0, y: 12)
     }
 
     private func statBlock(value: String, label: String, icon: MONUIconName? = nil) -> some View {
@@ -237,7 +219,7 @@ struct TodayView: View {
 
             if store.calLinked, store.events.isEmpty {
                 MONUCard {
-                    Text("Nothing scheduled today — the day is yours.")
+                    Text("No events today.")
                         .font(theme.sans(14))
                         .foregroundStyle(theme.inkSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,7 +264,7 @@ struct TodayView: View {
                             Text("Link your calendar")
                                 .font(theme.sans(15, weight: .semibold))
                                 .foregroundStyle(theme.ink)
-                            Text("Bring Apple or Google events into your day")
+                            Text("Show Apple or Google Calendar events")
                                 .font(theme.sans(13))
                                 .foregroundStyle(theme.inkSecondary)
                         }
@@ -297,91 +279,15 @@ struct TodayView: View {
 
     private func habitsSection(habitsDone: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            MONURowHead(title: "Habits", hint: "\(habitsDone) of \(store.habits.count) done")
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(store.habits) { habit in
-                        habitChip(habit)
-                    }
-                    addHabitChip
-                }
-                .padding(.bottom, 2)
-            }
+            MONURowHead(title: "Habits", hint: store.habits.isEmpty ? nil : "\(habitsDone) of \(store.habits.count) today")
+            MONUHabitTracker(
+                habits: store.habits,
+                onToggle: { store.toggleHabit($0.id) },
+                onEdit: onEditHabit,
+                onDelete: { store.deleteHabit($0.id) },
+                onAdd: onAddHabit
+            )
         }
-    }
-
-    private func habitChip(_ habit: MONUHabit) -> some View {
-        Button {
-            store.toggleHabit(habit.id)
-        } label: {
-            VStack(spacing: 8) {
-                MONUIcon(habit.icon, size: 22)
-                    .foregroundStyle(habit.done ? theme.accentInk : theme.accentText)
-
-                Text(habit.title)
-                    .font(theme.sans(12.5, weight: .semibold))
-                    .foregroundStyle(habit.done ? theme.accentInk : theme.ink)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(width: 76)
-
-                HStack(spacing: 3) {
-                    MONUIcon(.flame, size: 11)
-                    Text("\(habit.streak)")
-                        .font(theme.sans(11, weight: .semibold))
-                        .contentTransition(.numericText())
-                }
-                .foregroundStyle(habit.done ? theme.accentInk : theme.inkTertiary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 14)
-            .frame(width: 96)
-            .background(habit.done ? theme.accentColor : theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(habit.done ? theme.accentColor : theme.line, lineWidth: 1)
-            }
-            .shadow(color: theme.cardShadow, radius: 5, x: 0, y: 2)
-            .animation(.spring(response: 0.35, dampingFraction: 0.75), value: habit.done)
-        }
-        .buttonStyle(.monuPress)
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: habit.done)
-        .contextMenu {
-            Button {
-                onEditHabit(habit)
-            } label: {
-                Label("Edit habit", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                store.deleteHabit(habit.id)
-            } label: {
-                Label("Delete habit", systemImage: "trash")
-            }
-        }
-    }
-
-    private var addHabitChip: some View {
-        Button(action: onAddHabit) {
-            VStack(spacing: 8) {
-                MONUIcon(.plus, size: 22)
-                    .foregroundStyle(theme.inkTertiary)
-                Text(store.habits.isEmpty ? "Add a habit" : "New")
-                    .font(theme.sans(12.5, weight: .semibold))
-                    .foregroundStyle(theme.inkSecondary)
-                    .frame(width: 76)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 20)
-            .frame(width: 96)
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.6, dash: [5, 4]))
-                    .foregroundStyle(theme.lineStrong)
-            }
-        }
-        .buttonStyle(.plain)
     }
 
     private func tasksSection(doneTasks: Int) -> some View {
@@ -483,12 +389,7 @@ struct TodayView: View {
     private var weekView: some View {
         VStack(spacing: 16) {
             MONUCard(padding: 16) {
-                MONUEyebrow(text: "This week")
-                Text("Show up a little each day — that's how dreams get built.")
-                    .font(theme.serif(19, weight: .medium))
-                    .foregroundStyle(theme.ink)
-                    .lineSpacing(2)
-                    .padding(.top, 3)
+                MONUEyebrow(text: "Tasks this week")
                     .padding(.bottom, 14)
 
                 HStack {
@@ -523,41 +424,10 @@ struct TodayView: View {
             }
 
             if !store.habits.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                MONURowHead(title: "Habit consistency", hint: "this week")
-                MONUCard(padding: 14) {
-                    ForEach(Array(store.habits.enumerated()), id: \.element.id) { index, habit in
-                        if index > 0 {
-                            Divider().overlay(theme.line)
-                        }
-                        HStack(spacing: 12) {
-                            MONUIcon(habit.icon, size: 20)
-                                .foregroundStyle(theme.accentText)
-                                .frame(width: 22)
-
-                            Text(habit.title)
-                                .font(theme.sans(14.5, weight: .medium))
-                                .foregroundStyle(theme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            HStack(spacing: 5) {
-                                ForEach(habit.weekDots.indices, id: \.self) { dotIndex in
-                                    Circle()
-                                        .fill(habit.weekDots[dotIndex] ? theme.accentColor : .clear)
-                                        .overlay {
-                                            if !habit.weekDots[dotIndex] {
-                                                Circle().stroke(theme.line, lineWidth: 1.5)
-                                            }
-                                        }
-                                        .frame(width: 13, height: 13)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 9)
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    MONURowHead(title: "Habits", hint: "this week")
+                    MONUHabitTracker(habits: store.habits)
                 }
-            }
-
             }
 
             if !store.weekSchedule.isEmpty {
@@ -602,7 +472,7 @@ struct TodayView: View {
 
             if !store.weekPriorities.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                MONURowHead(title: "Top of mind", hint: "\(store.weekPriorities.count) priorities")
+                MONURowHead(title: "Priorities", hint: "\(store.weekPriorities.count)")
                 MONUCard(padding: 8) {
                     ForEach(Array(store.weekPriorities.enumerated()), id: \.offset) { index, priority in
                         if index > 0 {
@@ -672,58 +542,9 @@ struct TodayView: View {
 
     private var monthView: some View {
         VStack(spacing: 16) {
-            MONUCard(padding: 16) {
-                HStack(spacing: 10) {
-                    Text(store.monthName)
-                        .font(theme.serif(22, weight: .semibold))
-                        .foregroundStyle(theme.ink)
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.25), value: store.monthName)
-
-                    Text(String(store.monthYear))
-                        .font(theme.sans(13, weight: .semibold))
-                        .foregroundStyle(theme.inkTertiary)
-
-                    Spacer()
-
-                    Button {
-                        store.changeMonth(by: -1)
-                    } label: {
-                        MONUIcon(.chevL, size: 16)
-                            .foregroundStyle(theme.inkSecondary)
-                            .frame(width: 32, height: 32)
-                            .background(theme.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.monuPress)
-
-                    Button {
-                        store.changeMonth(by: 1)
-                    } label: {
-                        MONUIcon(.chevR, size: 16)
-                            .foregroundStyle(theme.inkSecondary)
-                            .frame(width: 32, height: 32)
-                            .background(theme.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.monuPress)
-                }
-                .padding(.bottom, 12)
-                .sensoryFeedback(.selection, trigger: store.monthYear * 100 + Calendar.current.component(.month, from: store.displayedMonth))
-
-                let weekdays = ["S", "M", "T", "W", "T", "F", "S"]
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                    ForEach(weekdays.indices, id: \.self) { index in
-                        Text(weekdays[index])
-                            .font(theme.sans(10.5, weight: .bold))
-                            .foregroundStyle(theme.inkTertiary)
-                            .padding(.bottom, 4)
-                    }
-
-                    ForEach(store.monthCells) { cell in
-                        monthCell(cell)
-                    }
-                }
+            VStack(spacing: 12) {
+                monthHeader
+                monthGrid
             }
 
             let monthTasks = store.monthTasks
@@ -777,6 +598,97 @@ struct TodayView: View {
         }
     }
 
+    private var monthHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(store.monthName)
+                .font(theme.serif(26, weight: .semibold))
+                .foregroundStyle(theme.ink)
+            Text(String(store.monthYear))
+                .font(theme.sans(14))
+                .foregroundStyle(theme.inkTertiary)
+
+            Spacer()
+
+            if !store.isShowingCurrentMonth {
+                Button("Today") {
+                    withAnimation(.easeOut(duration: 0.2)) { store.showCurrentMonth() }
+                }
+                .font(theme.sans(14, weight: .medium))
+                .foregroundStyle(theme.accentText)
+                .padding(.trailing, 6)
+            }
+
+            monthArrow(.chevL, label: "Previous month") { store.changeMonth(by: -1) }
+            monthArrow(.chevR, label: "Next month") { store.changeMonth(by: 1) }
+        }
+        .padding(.horizontal, 4)
+        .sensoryFeedback(.selection, trigger: store.monthYear * 100 + Calendar.current.component(.month, from: store.displayedMonth))
+    }
+
+    private func monthArrow(_ icon: MONUIconName, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { action() }
+        } label: {
+            MONUIcon(icon, size: 17)
+                .foregroundStyle(theme.inkSecondary)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// A paper month page: a ruled 7-column table, every week a full row,
+    /// the date in the corner of each box.
+    private var monthGrid: some View {
+        let cells = store.monthCells
+        let blank = MONUMonthCell(day: nil, isToday: false, progress: 0, hasDot: false)
+        let padded = cells + Array(repeating: blank, count: (7 - cells.count % 7) % 7)
+        let weeks = stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<min($0 + 7, padded.count)]) }
+        let weekdays = ["S", "M", "T", "W", "T", "F", "S"]
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(weekdays.indices, id: \.self) { i in
+                    if i > 0 { Color.clear.frame(width: 1) }
+                    Text(weekdays[i])
+                        .font(theme.sans(11, weight: .semibold))
+                        .foregroundStyle(theme.inkTertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.vertical, 9)
+
+            ForEach(weeks.indices, id: \.self) { w in
+                theme.line.frame(height: 1)
+                HStack(spacing: 0) {
+                    ForEach(weeks[w].indices, id: \.self) { d in
+                        if d > 0 { theme.line.frame(width: 1) }
+                        monthCell(weeks[w][d])
+                    }
+                }
+                .frame(height: 58)
+            }
+        }
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.lineStrong, lineWidth: 1)
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height),
+                          abs(value.translation.width) > 50 else { return }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        store.changeMonth(by: value.translation.width < 0 ? 1 : -1)
+                    }
+                }
+        )
+    }
+
     @ViewBuilder
     private func monthCell(_ cell: MONUMonthCell) -> some View {
         if let day = cell.day {
@@ -785,35 +697,63 @@ struct TodayView: View {
                     onSelectDay(date)
                 }
             } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(cell.isToday ? theme.accentColor : (cell.progress > 0 ? theme.accentSoft : .clear))
-
+                VStack(alignment: .leading, spacing: 0) {
                     Text("\(day)")
-                        .font(theme.sans(12.5, weight: cell.isToday ? .bold : .medium))
-                        .foregroundStyle(cell.isToday ? theme.accentInk : theme.ink)
+                        .font(theme.sans(12.5, weight: cell.isToday ? .semibold : .regular))
+                        .foregroundStyle(cell.isToday ? theme.surface : theme.ink)
+                        .frame(width: 22, height: 22)
+                        .background {
+                            if cell.isToday { Circle().fill(theme.accentText) }
+                        }
+
+                    Spacer(minLength: 0)
 
                     HStack(spacing: 3) {
-                        if cell.hasDot && !cell.isToday {
+                        ForEach(0..<min(cell.tasks, 3), id: \.self) { i in
+                            let done = i < cell.tasksDone
                             Circle()
-                                .fill(theme.accentText)
-                                .frame(width: 4, height: 4)
+                                .fill(done ? theme.accentText : .clear)
+                                .overlay { if !done { Circle().stroke(theme.inkTertiary, lineWidth: 1) } }
+                                .frame(width: 5, height: 5)
                         }
                         if cell.hasEvent {
-                            Circle()
-                                .fill(cell.isToday ? theme.accentInk : Color(hex: 0x5C7C8C))
-                                .frame(width: 4, height: 4)
+                            Capsule()
+                                .fill(theme.inkTertiary)
+                                .frame(width: 9, height: 2)
                         }
                     }
-                    .offset(y: 10)
+                    .frame(height: 5)
+                    .padding(.leading, 5)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .aspectRatio(1, contentMode: .fit)
+                .padding(.leading, 3)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.monuPress)
+            .buttonStyle(MONUMonthCellStyle())
+            .accessibilityLabel(monthCellLabel(day: day, cell: cell))
         } else {
-            Color.clear.aspectRatio(1, contentMode: .fit)
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func monthCellLabel(day: Int, cell: MONUMonthCell) -> String {
+        var parts = ["\(store.monthName) \(day)"]
+        if cell.isToday { parts.append("today") }
+        if cell.tasks > 0 { parts.append("\(cell.tasksDone) of \(cell.tasks) tasks done") }
+        if cell.hasEvent { parts.append("has events") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Press feedback that stays inside a ruled cell, so the lines never move.
+private struct MONUMonthCellStyle: ButtonStyle {
+    @Environment(\.monuTheme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(theme.ink.opacity(configuration.isPressed ? 0.05 : 0))
     }
 }
 

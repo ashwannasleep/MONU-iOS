@@ -157,11 +157,11 @@ struct MONUMainView: View {
                 showFocus = true
             } label: {
                 HStack(spacing: 8) {
-                    MONUIcon(store.focusIsRunning ? .timer : (store.focusIsComplete ? .spark : .play), size: 15)
+                    MONUIcon(store.focusIsRunning ? .timer : (store.focusIsComplete ? .check : .play), size: 15)
                     Text(String(format: "%02d:%02d", store.focusRemaining / 60, store.focusRemaining % 60))
                         .font(store.theme.sans(14, weight: .bold))
                         .monospacedDigit()
-                    Text(store.focusIsRunning ? "focusing" : (store.focusIsComplete ? "done ✨" : "paused"))
+                    Text(store.focusIsRunning ? "focusing" : (store.focusIsComplete ? "done" : "paused"))
                         .font(store.theme.sans(13, weight: .semibold))
                 }
                 .foregroundStyle(store.theme.accentInk)
@@ -169,7 +169,6 @@ struct MONUMainView: View {
                 .padding(.vertical, 10)
                 .background(store.theme.accentColor)
                 .clipShape(Capsule())
-                .shadow(color: store.theme.accentColor.opacity(0.45), radius: 10, x: 0, y: 5)
             }
             .buttonStyle(.monuPress)
         }
@@ -191,7 +190,7 @@ struct MONUMainView: View {
                         showFocus = true
                     },
                     onStartFocus: {
-                        store.startFocus("Deep focus — one thing at a time")
+                        store.startFocus("Focus")
                         showFocus = true
                     },
                     onSelectDay: { dayDetail = MONUDaySelection(date: $0) },

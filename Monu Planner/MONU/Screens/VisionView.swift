@@ -34,15 +34,6 @@ struct VisionView: View {
                 dreamsHeader
                     .padding(.bottom, 12)
 
-                Text(showMandala
-                    ? "The Mandalart method — one intention in the center, eight supports around it."
-                    : "Big dreams, built from small habits you can actually keep.")
-                    .font(theme.sans(13.5))
-                    .foregroundStyle(theme.inkSecondary)
-                    .lineSpacing(4)
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 14)
-
                 Group {
                     if showMandala {
                         mandalaSection
@@ -57,8 +48,8 @@ struct VisionView: View {
                         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: store.dreams.count)
                     }
                 }
-                .transition(.blurReplace)
-                .animation(.easeOut(duration: 0.35), value: showMandala)
+                .transition(.opacity)
+                .animation(.easeOut(duration: 0.25), value: showMandala)
             }
             .monuTopInset()
             .padding(.horizontal, 18)
@@ -78,7 +69,7 @@ struct VisionView: View {
         let reviewed = store.rhythm.weekReviews[MONURhythm.weekKey(MONURhythm.reviewWeekStart())] != nil
         let year = Calendar.current.component(.year, from: Date())
         return VStack(alignment: .leading, spacing: 0) {
-            MONURowHead(title: "Your rhythm", hint: "Year → month → week → day")
+            MONURowHead(title: "Planning")
             MONUCard(padding: 4) {
                 if !store.rhythm.setupDone {
                     rhythmRow(.compass, "Set up your year", "Vision, dreams, a habit, month goals") { onRhythm(.setup) }
@@ -93,10 +84,10 @@ struct VisionView: View {
                 rhythmRow(
                     .repeatIcon,
                     "Weekly review",
-                    reviewed ? "Done for \(MONURhythm.weekRangeLabel(MONURhythm.reviewWeekStart()))" : "Best on Sunday · 5 min"
+                    reviewed ? "Done for \(MONURhythm.weekRangeLabel(MONURhythm.reviewWeekStart()))" : "Sundays"
                 ) { onRhythm(.weeklyReview) }
                 rowDivider
-                rhythmRow(.spark, "\(String(year)) so far", "Your year, month by month") { onRhythm(.yearRecap(year: year)) }
+                rhythmRow(.note, "Year in review", "\(String(year)), month by month") { onRhythm(.yearRecap(year: year)) }
             }
         }
     }
@@ -130,8 +121,8 @@ struct VisionView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            MONUEyebrow(text: "Vision · \(store.visionYear)", accentTint: true)
-            Text("Who you're becoming")
+            MONUEyebrow(text: String(store.visionYear), accentTint: true)
+            Text("Vision")
                 .font(theme.serif(30, weight: .medium))
                 .foregroundStyle(theme.ink)
                 .kerning(-0.3)
@@ -141,32 +132,18 @@ struct VisionView: View {
 
     private var visionCard: some View {
         ZStack(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: theme.isDark
-                            ? [Color(hex: 0x2C271F), Color(hex: 0x232019)]
-                            : [.white, theme.accentSoft],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(theme.surface)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(theme.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(theme.lineStrong, lineWidth: 1)
                 }
-                .shadow(color: theme.cardShadow, radius: 15, x: 0, y: 10)
-
-            MONUIcon(.spark, size: 120)
-                .foregroundStyle(theme.accentSoft)
-                .opacity(theme.isDark ? 0.3 : 0.7)
-                .offset(x: 20, y: -30)
 
             VStack(alignment: .leading, spacing: 0) {
-                MONUEyebrow(text: "My future vision", accentTint: true)
+                MONUEyebrow(text: "Vision statement", accentTint: true)
                 Group {
                     if store.visionStatement.isEmpty {
-                        Text("What does your best life look like? Write it down — it becomes your compass.")
+                        Text("A few sentences about the life you want.")
                             .foregroundStyle(theme.inkSecondary)
                     } else {
                         Text("“\(store.visionStatement)”")
@@ -181,7 +158,7 @@ struct VisionView: View {
                 Button(action: onEditVision) {
                     HStack(spacing: 7) {
                         MONUIcon(.pencil, size: 14)
-                        Text(store.visionStatement.isEmpty ? "Write your vision" : "Refine your vision")
+                        Text(store.visionStatement.isEmpty ? "Write it" : "Edit")
                             .font(theme.sans(13, weight: .semibold))
                     }
                     .foregroundStyle(theme.inkSecondary)
@@ -201,33 +178,37 @@ struct VisionView: View {
 
     private var dreamsHeader: some View {
         HStack(alignment: .center) {
-            Text("Dreams in motion")
+            Text("Dreams")
                 .font(theme.serif(20, weight: .semibold))
                 .foregroundStyle(theme.ink)
             Spacer()
 
-            Button {
-                withAnimation(.easeOut(duration: 0.35)) {
-                    showMandala.toggle()
-                    mandalaDreamID = nil
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    MONUIcon(showMandala ? .listIcon : .grid, size: 14)
-                    Text(showMandala ? "List" : "Mandala")
-                        .font(theme.sans(12.5, weight: .bold))
-                }
-                .foregroundStyle(theme.accentText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(theme.accentSoft)
-                .clipShape(Capsule())
-                .overlay { Capsule().stroke(theme.accentColor.opacity(0.35), lineWidth: 1) }
+            HStack(spacing: 14) {
+                viewToggle("List", selected: !showMandala) { showMandala = false }
+                viewToggle("Grid", selected: showMandala) { showMandala = true }
             }
-            .buttonStyle(.monuPress)
             .sensoryFeedback(.selection, trigger: showMandala)
         }
         .padding(.horizontal, 4)
+    }
+
+    private func viewToggle(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.25)) {
+                action()
+                mandalaDreamID = nil
+            }
+        } label: {
+            Text(label)
+                .font(theme.sans(14, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? theme.ink : theme.inkTertiary)
+                .overlay(alignment: .bottom) {
+                    if selected {
+                        Rectangle().fill(theme.ink).frame(height: 1.5).offset(y: 4)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Mandalart (曼陀羅思考法)
@@ -237,63 +218,66 @@ struct VisionView: View {
             if let dreamID = mandalaDreamID,
                let dream = store.dreams.first(where: { $0.id == dreamID }) {
                 Button {
-                    withAnimation(.easeOut(duration: 0.3)) { mandalaDreamID = nil }
+                    withAnimation(.easeOut(duration: 0.25)) { mandalaDreamID = nil }
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         MONUIcon(.chevL, size: 13)
                         Text("All dreams")
-                            .font(theme.sans(13, weight: .semibold))
+                            .font(theme.sans(13.5, weight: .medium))
                     }
                     .foregroundStyle(theme.inkSecondary)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.monuPress)
+                .buttonStyle(.plain)
                 .padding(.horizontal, 4)
 
                 MONUMandalaView(
                     centerTitle: dream.title,
                     centerSubtitle: dream.timeframe,
                     cells: dream.habits.map { habit in
-                        MONUMandalaCell(
-                            id: habit.id,
-                            title: habit.title,
-                            subtitle: "\(habit.streak)d streak",
-                            done: habit.done
-                        )
+                        MONUMandalaCell(id: habit.id, title: habit.title, done: habit.done)
                     },
+                    onCenterTap: { onEditDream(dream) },
                     onCellTap: { store.toggleDreamHabit(dreamID: dream.id, habitID: $0.id) },
+                    onCellEdit: { cell in
+                        if let habit = dream.habits.first(where: { $0.id == cell.id }) { onEditHabit(habit) }
+                    },
                     onEmptyTap: { onAddHabit(dream.id) }
                 )
+                .id(dream.id)
 
-                Text("Tap a habit to check it off today. Tap + to add a support.")
-                    .font(theme.sans(12))
-                    .foregroundStyle(theme.inkTertiary)
-                    .padding(.horizontal, 4)
+                mandalaHint("Tap a habit to check it off today. Hold to edit.")
             } else {
                 MONUMandalaView(
-                    centerTitle: "Vision \(String(store.visionYear))",
-                    centerSubtitle: store.dreams.isEmpty ? "dream big" : "\(store.dreams.count) dreams",
+                    centerTitle: "Vision",
+                    centerSubtitle: String(store.visionYear),
                     cells: store.dreams.map { dream in
-                        MONUMandalaCell(
-                            id: dream.id,
-                            title: dream.title,
-                            subtitle: dream.timeframe,
-                            progress: dream.progress
-                        )
+                        MONUMandalaCell(id: dream.id, title: dream.title, subtitle: dream.timeframe)
                     },
                     onCenterTap: onEditVision,
                     onCellTap: { cell in
-                        withAnimation(.easeOut(duration: 0.3)) { mandalaDreamID = cell.id }
+                        withAnimation(.easeOut(duration: 0.25)) { mandalaDreamID = cell.id }
+                    },
+                    onCellEdit: { cell in
+                        if let dream = store.dreams.first(where: { $0.id == cell.id }) { onEditDream(dream) }
                     },
                     onEmptyTap: onAddDream
                 )
+                .id("vision")
 
-                Text("Ohtani's grid: your vision at the center, eight dreams around it. Tap one to see its habits.")
-                    .font(theme.sans(12))
-                    .foregroundStyle(theme.inkTertiary)
-                    .padding(.horizontal, 4)
+                mandalaHint("Tap a dream to see its habits. Hold to edit.")
             }
         }
-        .animation(.easeOut(duration: 0.3), value: mandalaDreamID)
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.25), value: mandalaDreamID)
+    }
+
+    private func mandalaHint(_ text: String) -> some View {
+        Text(text)
+            .font(theme.sans(12.5))
+            .foregroundStyle(theme.inkTertiary)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func dreamCard(_ dream: MONUDream) -> some View {
@@ -342,8 +326,9 @@ struct VisionView: View {
 
             if isOpen {
                 VStack(alignment: .leading, spacing: 0) {
+                    if !dream.why.isBlank {
                     VStack(alignment: .leading, spacing: 4) {
-                        MONUEyebrow(text: "Why this matters")
+                        MONUEyebrow(text: "Why")
                         Text(dream.why)
                             .font(theme.serif(15.5))
                             .italic()
@@ -355,8 +340,9 @@ struct VisionView: View {
                     .background(theme.isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.028))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.bottom, 14)
+                    }
 
-                    MONUEyebrow(text: "Small doable habits")
+                    MONUEyebrow(text: "Habits")
                         .padding(.bottom, 10)
 
                     VStack(spacing: 8) {
@@ -371,7 +357,7 @@ struct VisionView: View {
                         } label: {
                             HStack(spacing: 9) {
                                 MONUIcon(.plus, size: 15)
-                                Text("Add a doable habit")
+                                Text("Add a habit")
                                     .font(theme.sans(13.5, weight: .bold))
                             }
                             .foregroundStyle(theme.isDark ? theme.accentColor : Color(hex: 0x7A4327))

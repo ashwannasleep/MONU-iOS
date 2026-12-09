@@ -87,7 +87,7 @@ struct MONURhythmState: Codable, Equatable {
             1: ("Ran my first 5k", ["Start running", "Read 2 books"]),
             2: ("Finished the book outline", ["Outline the book"]),
             3: ("A quiet weekend in the mountains", ["Plan a trip", "Run 15k total"]),
-            5: ("Said no to a project — felt good", ["Rest more"]),
+            5: ("Said no to a project", ["Rest more"]),
             6: ("Half-marathon training began", ["Training plan", "Sleep by 11"]),
             8: ("Wrote 20,000 words", ["Write every weekday"]),
             9: ("Ran 18k without stopping", ["Long run each Sunday"]),
@@ -274,7 +274,10 @@ extension MONUStore {
         if let goal = currentMonthGoals.first(where: { !$0.done }) {
             return ("\(MONURhythm.monthName(Date())) goal", goal.title)
         }
-        return ("Today's intention", "Move with calm, finish what matters.")
+        if let next = tasks.first(where: { !$0.done }) {
+            return ("Next up", next.title)
+        }
+        return ("Today", tasks.isEmpty ? "Nothing planned" : "All done")
     }
 
     func weekStats(from start: Date) -> MONUWeekStats {

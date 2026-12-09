@@ -62,7 +62,7 @@ struct BucketView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            MONUEyebrow(text: "\(doneCount) of \(store.bucket.count) lived", accentTint: true)
+            MONUEyebrow(text: "\(doneCount) of \(store.bucket.count) done", accentTint: true)
                 .foregroundStyle(theme.accentColor)
             Text("Bucket list")
                 .font(theme.serif(30, weight: .medium))
@@ -103,7 +103,6 @@ struct BucketView: View {
                 .overlay {
                     Capsule().stroke(isSelected ? tone : theme.line, lineWidth: 1)
                 }
-                .shadow(color: isSelected ? theme.cardShadow : .clear, radius: 5, x: 0, y: 2)
         }
         .buttonStyle(.monuPress)
         .sensoryFeedback(.selection, trigger: isSelected) { _, new in new }
@@ -162,12 +161,12 @@ struct BucketView: View {
                     .foregroundStyle(theme.accentText)
             }
 
-            Text("Where do you want life to take you?")
+            Text("Nothing here yet")
                 .font(theme.serif(20, weight: .medium))
                 .foregroundStyle(theme.ink)
                 .multilineTextAlignment(.center)
 
-            Text("Northern lights, a marathon, grandma's village —\ncatch your somedays before they drift away.")
+            Text("Places to go, things to try, things to learn.")
                 .font(theme.sans(13.5))
                 .foregroundStyle(theme.inkSecondary)
                 .multilineTextAlignment(.center)

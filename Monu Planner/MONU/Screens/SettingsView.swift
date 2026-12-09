@@ -63,7 +63,7 @@ struct SettingsView: View {
                     settingsRow(
                         icon: store.isDark ? .moon : .sun,
                         title: "Dark mode",
-                        subtitle: store.isDark ? "Easy on the eyes" : "Bright & warm",
+                        subtitle: store.isDark ? "On" : "Off",
                         trailing: {
                             MONUToggle(isOn: store.isDark) {
                                 store.toggleDark()
@@ -91,7 +91,7 @@ struct SettingsView: View {
                         icon: .bell,
                         tone: Color(hex: 0x8A6480),
                         title: "Daily reminders",
-                        subtitle: "Nudge me at 8:00 AM",
+                        subtitle: "Every day at 8:00 AM",
                         trailing: {
                             MONUToggle(isOn: store.remindOn, tone: Color(hex: 0x8A6480)) {
                                 store.toggleRemind()
@@ -189,7 +189,7 @@ struct SettingsView: View {
             authManager.currentUser = nil
         } catch {
             print("❌ Account deletion failed: \(error)")
-            deleteError = "We couldn't finish deleting your account. Check your connection and try again — nothing was signed out."
+            deleteError = "We couldn't finish deleting your account. Check your connection and try again. You are still signed in."
         }
     }
 
@@ -220,7 +220,7 @@ struct SettingsView: View {
                     Text(store.name.isEmpty ? "You" : store.name)
                         .font(theme.serif(20, weight: .semibold))
                         .foregroundStyle(theme.ink)
-                    Text(store.streak > 0 ? "\(store.streak)-day streak — keep it alive" : "Today is a good day to start")
+                    Text(store.streak > 0 ? "\(store.streak)-day streak" : "No streak yet")
                         .font(theme.sans(13))
                         .foregroundStyle(theme.inkSecondary)
                 }
@@ -330,7 +330,7 @@ struct SettingsView: View {
                 .font(theme.serif(22, weight: .semibold))
                 .kerning(4)
                 .foregroundStyle(theme.inkTertiary)
-            Text("Version 2.0 · Plan your life, one moment at a time")
+            Text("MONU · Version 2.0")
                 .font(theme.sans(11.5))
                 .foregroundStyle(theme.inkTertiary)
         }

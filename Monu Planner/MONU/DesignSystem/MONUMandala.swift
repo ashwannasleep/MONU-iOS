@@ -5,13 +5,13 @@ struct MONUMandalaCell: Identifiable {
     let id: String
     let title: String
     var subtitle: String?
-    var progress: Double = 0
-    var done: Bool = false
+    /// nil hides the marker; true/false shows a filled or empty dot.
+    var done: Bool?
 }
 
-/// 曼陀羅思考法 — the 3×3 Mandalart grid (Ohtani-style): one intention in
-/// the center, up to eight supports around it. Tap a filled cell to drill
-/// in or toggle; tap an empty cell to add.
+/// 曼陀羅思考法: the 3×3 Mandalart sheet. One square, thin rules, nine equal
+/// cells: the intention in the middle, up to eight supports around it,
+/// filled in reading order.
 struct MONUMandalaView: View {
     @Environment(\.monuTheme) private var theme
     let centerTitle: String
@@ -19,126 +19,129 @@ struct MONUMandalaView: View {
     let cells: [MONUMandalaCell]
     var onCenterTap: () -> Void = {}
     var onCellTap: (MONUMandalaCell) -> Void = { _ in }
+    var onCellEdit: ((MONUMandalaCell) -> Void)?
     var onEmptyTap: () -> Void = {}
 
-    /// Mandalart order fills the ring clockwise from top-left; index 4 is
-    /// the center.
-    private var ringSlots: [MONUMandalaCell?] {
-        var slots: [MONUMandalaCell?] = Array(repeating: nil, count: 8)
-        for (i, cell) in cells.prefix(8).enumerated() { slots[i] = cell }
-        return slots
+    private var ring: [MONUMandalaCell?] {
+        (0..<8).map { $0 < cells.count ? cells[$0] : nil }
     }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 7) {
-            ForEach(0..<9, id: \.self) { index in
-                if index == 4 {
-                    centerCell
-                } else {
-                    let ringIndex = index > 4 ? index - 1 : index
-                    if let cell = ringSlots[ringIndex] {
-                        satelliteCell(cell)
-                    } else {
-                        emptyCell
+        VStack(spacing: 0) {
+            ForEach(0..<3, id: \.self) { row in
+                if row > 0 { rule.frame(height: 1) }
+                HStack(spacing: 0) {
+                    ForEach(0..<3, id: \.self) { col in
+                        if col > 0 { rule.frame(width: 1) }
+                        Color.clear
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay { cell(at: row * 3 + col) }
                     }
                 }
             }
         }
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(theme.lineStrong, lineWidth: 1)
+        }
     }
 
-    /// Fixed, roomy cell height so long titles stay readable instead of
-    /// being crushed into tiny squares.
-    private let cellHeight: CGFloat = 108
+    private var rule: some View { theme.line }
+
+    @ViewBuilder
+    private func cell(at index: Int) -> some View {
+        if index == 4 {
+            centerCell
+        } else if let item = ring[index > 4 ? index - 1 : index] {
+            ringCell(item)
+        } else {
+            emptyCell
+        }
+    }
 
     private var centerCell: some View {
         Button(action: onCenterTap) {
             VStack(spacing: 4) {
                 Text(centerTitle)
-                    .font(theme.serif(15, weight: .semibold))
-                    .foregroundStyle(theme.accentInk)
+                    .font(theme.serif(16, weight: .semibold))
+                    .foregroundStyle(theme.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                    .minimumScaleFactor(0.85)
-
+                    .minimumScaleFactor(0.8)
                 if let centerSubtitle {
                     Text(centerSubtitle)
-                        .font(theme.sans(10, weight: .semibold))
-                        .foregroundStyle(theme.accentInk.opacity(0.75))
+                        .font(theme.sans(11))
+                        .foregroundStyle(theme.inkSecondary)
                         .lineLimit(1)
                 }
             }
-            .padding(8)
-            .frame(maxWidth: .infinity)
-            .frame(height: cellHeight)
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(theme.accentColor)
-                    .shadow(color: theme.accentColor.opacity(0.45), radius: 10, x: 0, y: 5)
-            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(theme.accentSoft)
         }
-        .buttonStyle(.monuPress)
+        .buttonStyle(MONUGridCellStyle())
     }
 
-    private func satelliteCell(_ cell: MONUMandalaCell) -> some View {
-        Button {
-            onCellTap(cell)
-        } label: {
-            VStack(spacing: 5) {
-                Text(cell.title)
-                    .font(theme.sans(13, weight: .semibold))
-                    .foregroundStyle(cell.done ? theme.inkTertiary : theme.ink)
-                    .strikethrough(cell.done)
+    private func ringCell(_ item: MONUMandalaCell) -> some View {
+        Button { onCellTap(item) } label: {
+            VStack(spacing: 6) {
+                Text(item.title)
+                    .font(theme.sans(13.5, weight: .medium))
+                    .foregroundStyle(theme.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                    .minimumScaleFactor(0.85)
-
-                if let subtitle = cell.subtitle {
+                    .minimumScaleFactor(0.8)
+                if let subtitle = item.subtitle {
                     Text(subtitle)
-                        .font(theme.sans(10, weight: .bold))
-                        .foregroundStyle(theme.accentText)
+                        .font(theme.sans(11))
+                        .foregroundStyle(theme.inkTertiary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                }
+                if let done = item.done {
+                    Circle()
+                        .fill(done ? theme.accentText : .clear)
+                        .overlay {
+                            if !done { Circle().stroke(theme.lineStrong, lineWidth: 1) }
+                        }
+                        .frame(width: 9, height: 9)
                 }
             }
-            .padding(9)
-            .frame(maxWidth: .infinity)
-            .frame(height: cellHeight)
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(cell.done || cell.progress >= 1 ? theme.accentSoft : theme.surface)
-            }
-            .overlay(alignment: .bottom) {
-                if cell.progress > 0, cell.progress < 1 {
-                    GeometryReader { geo in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(theme.accentColor)
-                            .frame(width: geo.size.width * 0.6 * cell.progress, height: 3)
-                            .offset(x: geo.size.width * 0.2, y: geo.size.height - 8)
-                    }
-                }
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(cell.done ? theme.accentColor.opacity(0.4) : theme.line, lineWidth: 1)
-            }
-            .shadow(color: theme.cardShadow, radius: 4, x: 0, y: 2)
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.monuPress)
+        .buttonStyle(MONUGridCellStyle())
+        .sensoryFeedback(.selection, trigger: item.done ?? false)
+        .contextMenu {
+            if let onCellEdit {
+                Button { onCellEdit(item) } label: { Label("Edit", systemImage: "pencil") }
+            }
+        }
     }
 
     private var emptyCell: some View {
         Button(action: onEmptyTap) {
-            MONUIcon(.plus, size: 18)
-                .foregroundStyle(theme.inkTertiary)
-                .frame(maxWidth: .infinity)
-                .frame(height: cellHeight)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.4, dash: [4, 4]))
-                        .foregroundStyle(theme.lineStrong)
-                }
+            MONUIcon(.plus, size: 14)
+                .foregroundStyle(theme.inkTertiary.opacity(0.6))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.monuPress)
+        .buttonStyle(MONUGridCellStyle())
+        .accessibilityLabel("Add")
+    }
+}
+
+/// Press feedback that stays inside the cell: a faint shade instead of a
+/// scale, so the grid lines never move.
+private struct MONUGridCellStyle: ButtonStyle {
+    @Environment(\.monuTheme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .overlay {
+                theme.ink.opacity(configuration.isPressed ? 0.05 : 0)
+            }
     }
 }
 
@@ -147,9 +150,9 @@ struct MONUMandalaView: View {
         centerTitle: "Run a half marathon",
         centerSubtitle: "By October",
         cells: [
-            MONUMandalaCell(id: "1", title: "Run 3× a week", subtitle: "🔥 9", done: true),
-            MONUMandalaCell(id: "2", title: "Stretch after runs", subtitle: "🔥 7"),
-            MONUMandalaCell(id: "3", title: "Sleep by 10:30", subtitle: "🔥 4", done: true),
+            MONUMandalaCell(id: "1", title: "Run 3× a week", done: true),
+            MONUMandalaCell(id: "2", title: "Stretch after runs", done: false),
+            MONUMandalaCell(id: "3", title: "Sleep by 10:30", done: true),
         ]
     )
     .padding()

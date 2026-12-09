@@ -32,12 +32,11 @@ struct MONUCard<Content: View>: View {
         .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(theme.line, lineWidth: 1)
             }
-            .shadow(color: theme.cardShadow, radius: 5, x: 0, y: 2)
     }
 }
 
