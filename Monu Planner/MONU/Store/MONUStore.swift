@@ -334,7 +334,7 @@ final class MONUStore: ObservableObject {
     private func seedPreviewData() {
         isPreviewData = true
         rhythm = MONURhythmState.previewSample()
-        name = "Maya"
+        name = ""
         appleLinked = true
 
         let today = MONUStore.temporalDate(for: Date())
