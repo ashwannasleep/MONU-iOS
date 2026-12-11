@@ -436,9 +436,9 @@ private struct MONUToggle: View {
 enum MONULinks {
     static let feedbackEmail = "contactmonuplanner@gmail.com"
     /// The app's Apple ID: App Store Connect → App Information → Apple ID
-    /// (digits only). Empty until set; "Leave a review" then falls back to
-    /// the in-app rating prompt.
-    static let appStoreID = ""
+    /// (digits only). If empty, "Leave a review" falls back to the in-app
+    /// rating prompt.
+    static let appStoreID = "6749670778"
 
     /// "2.0 (1)"
     static var version: String {

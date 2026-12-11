@@ -15,6 +15,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>MONU shows your calendar events on Today and can add your timed tasks to your calendar.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>MONU needs access to your calendars to display and sync your events.</string>
 	<key>NSRemindersUsageDescription</key>
