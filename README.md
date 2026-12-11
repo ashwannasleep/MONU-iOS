@@ -9,9 +9,9 @@ A planner for iPhone that looks and works like a paper one: today's page, the we
 - **Today.** Tasks with a time and priority, habits to check off, and this week's focus. Switch to Week for a two-page spread or Month for the calendar and its to-dos. Swipe to turn pages.
 - **Vision.** A vision statement and your dreams, each with the habits that move it forward, shown as a list or a 3×3 grid. Monthly goals, a weekly review on Sundays, and a year in review.
 - **Bucket.** A bucket list.
-- **Focus timer.** Start one from any task.
+- **Pomodoro timer.** A 25-minute focus session, started from any task.
 - **Calendars.** Apple Calendar and Google Calendar events show on Today. Timed tasks can be added to Apple Calendar.
-- **Reminders.** Optional: the weekly review on Sunday evening, and a nudge at the start of each month.
+- **Reminders.** Optional: a daily reminder at 8:00 AM, the weekly review on Sunday evening, and a nudge at the start of each month.
 - **Widget.** "MONU Today" on the Home Screen.
 - **Sync.** Sign in with email; tasks, habits, dreams and plans sync to your account.
 
